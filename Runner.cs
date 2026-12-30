@@ -43,6 +43,11 @@ public class Runner : MonoBehaviour
     private void Step()
     {
         _frame++;
+        if (BigMap.Now is { } big)
+        {
+            big.Tick(Util.Alive(_player) ? _player.position : _start);
+            if (_frame % 60 == 1) Util.Try("The camera", big.Reach);
+        }
         if (_frame == 5)
         {
             var pm = FindObjectOfType<PlayerMovement>();

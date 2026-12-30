@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 using Object = UnityEngine.Object;
@@ -16,6 +19,7 @@ namespace MapImporter;
 internal static class Lights
 {
     private const int MostShadows = 16;
+    private const float SkyWhite = 1.8f; // white in the sky's picture, candela per square metre: measured against the picture
 
     public static void Build(Level level, Transform root)
     {
@@ -47,7 +51,9 @@ internal static class Lights
         // The game asks this one whether the sun shows her to enemies; the arena's own is switched off.
         foreach (var c in Object.FindObjectsOfType<LightController>()) c.directionalLight = sunLight;
 
-        Util.Try("The sky", () => Sky(root, sun is not null));
+        Cubemap own = null;
+        Util.Try("The map's own sky", () => own = OwnSky(level));
+        Util.Try("The sky", () => Sky(root, sun is not null, own, level.World));
 
         float fill = level.World.Num("ambient", lamps.Count == 0 && sun is null ? 60f : 12f);
         if (fill > 0f)
@@ -89,7 +95,7 @@ internal static class Lights
     /// sky (a red dusk, a thousand times too bright for the open) turned down until it can be seen, and no light from it on
     /// anything: its glow on the walls was stronger than their textures. The map has its own light instead.
     /// </summary>
-    private static void Sky(Transform root, bool sun)
+    private static void Sky(Transform root, bool sun, Cubemap own, Thing world)
     {
         int layer = -1;
         foreach (var v in Object.FindObjectsOfType<Volume>())
@@ -107,11 +113,35 @@ internal static class Lights
             c.enabled.overrideState = true;
             c.enabled.value = false;
         });
+        HDRISky sky = null;
         Part<HDRISky>(profile, c =>
         {
             c.multiplier.overrideState = true;
             c.multiplier.value = sun ? 25f : 8f;
+            if (own is null) return;
+            sky = c;
+            c.hdriSky.overrideState = true;
+            c.hdriSky.value = own;
+            c.rotation.overrideState = true;
+            c.rotation.value = 0f;
+            c.multiplier.value = SkyWhite * Mathf.Clamp(world.Num("sky_light", 100f), 0f, 10000f) / 100f;
         });
+        if (sky is not null)
+        {
+            // Only the picture: no clouds of the level's over it, nothing that drifts or bends it.
+            Part<VisualEnvironment>(profile, c =>
+            {
+                c.cloudType.overrideState = true;
+                c.cloudType.value = 0;
+            });
+            Util.Try("Keeping the sky still", () =>
+            {
+                sky.enableBackplate.overrideState = true;
+                sky.enableBackplate.value = false;
+                sky.distortionMode.overrideState = true;
+                sky.distortionMode.value = HDRISky.DistortionMode.None;
+            });
+        }
         Part<IndirectLightingController>(profile, c =>
         {
             c.indirectDiffuseLightingMultiplier.overrideState = true;
@@ -127,6 +157,48 @@ internal static class Lights
         look.priority = 500f;
         look.weight = 1f;
         look.sharedProfile = profile;
+    }
+
+    /// <summary>
+    /// The map's own sky, or null: a panorama picture, named by "sky" of the map itself, or lying next to the map with the
+    /// map's name and ".sky" ("My Room.sky.jpg"), which works for every kind of map.
+    /// </summary>
+    private static unsafe Cubemap OwnSky(Level level)
+    {
+        string wanted = level.World.Text("sky"), file = Maps.Sky(level.Entry, wanted);
+        if (file is null)
+        {
+            if (wanted.Length > 0) Plugin.L.LogWarning($"The sky '{wanted}' wasn't found. It belongs next to the map, as PNG or JPG.");
+            return null;
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, false) { hideFlags = HideFlags.DontSave };
+        try
+        {
+            if (!ImageConversion.LoadImage(t, File.ReadAllBytes(file), false) || t.width < 16 || t.height < 8)
+            {
+                Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' can't be read. It has to be a PNG or JPG.");
+                return null;
+            }
+            int w = t.width, h = t.height, n = SkyPicture.Side(w);
+            if (Math.Abs(w - 2 * h) > w / 50) Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' is {w} x {h}: a panorama is twice as wide as high, this one will look stretched.");
+            var from = t.GetPixels32();
+            var to = new Il2CppStructArray<Color>((long)n * n);
+            // The short way to make a cube (with a TextureFormat) takes the picture's colours for amounts of light: far too pale.
+            var cube = Made.Add(new Cubemap(n, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.MipChain) { name = "Map sky", hideFlags = HideFlags.DontSave });
+            float turn = level.World.Num("sky_turn", 0f);
+            for (int side = 0; side < 6; side++)
+            {
+                // The content of the game's arrays starts behind a head of four pointers.
+                SkyPicture.Fill(side, n, (byte*)from.Pointer + 4 * IntPtr.Size, w, h, turn, (float*)((byte*)to.Pointer + 4 * IntPtr.Size));
+                cube.SetPixels(to, (CubemapFace)side);
+            }
+            cube.filterMode = FilterMode.Trilinear;
+            cube.Apply(true, true);
+            Plugin.L.LogInfo($"Sky: {Path.GetFileName(file)}, {w} x {h}, turned {turn:0.#}, as {cube.graphicsFormat}, in {watch.ElapsedMilliseconds} ms.");
+            return cube;
+        }
+        finally { Object.Destroy(t); }
     }
 
     /// <summary>Only what is set here overrules the level's: the rest of the part (the sky's picture) stays the level's own.</summary>

@@ -9,13 +9,15 @@ namespace MapImporter;
 internal sealed class MapEntry
 {
     public string Name, Path;
-    public bool IsModel => !Path.EndsWith(".map", StringComparison.OrdinalIgnoreCase) && !Path.EndsWith(".vmf", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A map in squares, loaded around her while she walks.</summary>
+    public bool IsBig => Path.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase);
+    public bool IsModel => !IsBig && !Path.EndsWith(".map", StringComparison.OrdinalIgnoreCase) && !Path.EndsWith(".vmf", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>The Maps folder: which maps there are, and where a map's textures lie.</summary>
 internal static class Maps
 {
-    private static readonly string[] Kinds = { ".map", ".vmf", ".glb", ".gltf", ".fbx" };
+    private static readonly string[] Kinds = { ".map", ".vmf", ".glb", ".gltf", ".fbx", ".blocks" };
     private static readonly string[] Images = { ".png", ".jpg", ".jpeg" };
 
     public static string Folder => Path.Combine(BepInEx.Paths.PluginPath, "MapImporter", "Maps");
@@ -44,6 +46,21 @@ internal static class Maps
             string n = Path.GetFileName(d).ToLowerInvariant();
             if (n is not ("autosave" or "textures")) Look(d, list);
         }
+    }
+
+    /// <summary>The picture of a map's sky, or null: the one the map names, else the one with the map's own name.</summary>
+    public static string Sky(MapEntry map, string wanted)
+    {
+        string here = Path.GetDirectoryName(map.Path);
+        string First(string folder, string name)
+        {
+            if (Images.Contains(Path.GetExtension(name).ToLowerInvariant())) name = Path.ChangeExtension(name, null);
+            foreach (var end in Images)
+                if (File.Exists(Path.Combine(folder, name + end))) return Path.Combine(folder, name + end);
+            return null;
+        }
+        if (wanted.Length > 0) return First(here, wanted) ?? First(Folder, wanted) ?? Textures(map)(wanted);
+        return First(here, map.Name + ".sky");
     }
 
     /// <summary>

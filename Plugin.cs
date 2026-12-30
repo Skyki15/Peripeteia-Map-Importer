@@ -7,6 +7,7 @@ namespace MapImporter;
 
 /// <summary>
 /// Map Importer: plays maps made in TrenchBroom (.map) or Hammer (.vmf) and models of whole maps (.glb, .gltf, .fbx) from the Maps folder.
+/// Very big maps come in squares (.blocks), loaded around her while she walks.
 /// The readers for glTF and FBX in Models\ are Shibsol's, from PeriImporter.
 /// </summary>
 [BepInPlugin(Guid, Name, Version)]
@@ -14,7 +15,7 @@ public class Plugin : BasePlugin
 {
     public const string Guid = "community.peripeteia.mapimporter";
     public const string Name = "Map Importer";
-    public const string Version = "0.2.0";
+    public const string Version = "0.4.2";
 
     internal static ManualLogSource L;
 

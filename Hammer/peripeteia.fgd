@@ -5,6 +5,9 @@
 @SolidClass = worldspawn : "The map itself"
 [
     ambient(string) : "Light from everywhere, 0 to 100 (empty: 12, or 60 in a map without lights)"
+    sky(string) : "Sky: name of a panorama picture (PNG or JPG) next to the map. Empty: the game's red sky"
+    sky_turn(string) : "Turns the sky to the right, in degrees"
+    sky_light(string) : "Brightness of the sky in percent (empty: 100)"
 ]
 
 @SolidClass = func_detail : "Blocks tied together. In the game they are normal walls"

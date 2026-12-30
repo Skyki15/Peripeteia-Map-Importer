@@ -1,4 +1,4 @@
-Map Importer 0.2.0 (Peripeteia)
+Map Importer 0.4.2 (Peripeteia)
 ===============================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -45,6 +45,12 @@ INSTALLATION
    opens together with the game; that is normal.
 4. Extract this mod's zip into the game folder too, so the mod ends up at
        Peripeteia\BepInEx\plugins\MapImporter\MapImporter.dll
+
+Updating from an older version: extract the new zip over the old one, then
+copy the TrenchBroom folder again as described below, for the new settings
+(in Hammer++ the .fgd is used where it is). The zip replaces "Test map",
+"Hammer test map" and "Sky test": if you changed one of them, save it
+under another name first. Your own maps are left alone.
 
 
 SETTING UP TRENCHBROOM
@@ -111,7 +117,8 @@ BUILDING
     item               pick what in the list "name"
     light              a lamp; "light" is how far it reaches
     light_sun          the sun: brightness, colour, direction, height
-  The map itself (worldspawn) has "ambient", light from everywhere.
+  The map itself (worldspawn) has "ambient", light from everywhere, and
+  "sky", "sky_turn" and "sky_light": see YOUR OWN SKY.
 - Textures: put PNG or JPG files into a folder in Maps\textures. A PNG
   with see-through pixels gets holes there (fences, grates).
   Hammer++ also needs each of them as .vtf and .vmt, in the same size:
@@ -138,6 +145,24 @@ say the rest, by their names:
 The names of NPCs and items are those in the editors' lists (the file
 TrenchBroom\Peripeteia\Peripeteia.fgd). An object whose name starts
 with NOCOL can be walked through. Glass is shown solid for now.
+
+
+YOUR OWN SKY
+------------
+Without one, a map has the red sky of the game's arena. For your own,
+put a panorama picture next to the map, as PNG or JPG. That's one
+picture of the whole sky all around, twice as wide as high (4096 x 2048
+is a good size). Its middle is north, its upper edge straight up.
+
+- Maps from TrenchBroom and Hammer++: write the picture's name into
+  "sky" of the map itself (worldspawn). "sky_turn" turns it to the
+  right, in degrees; "sky_light" is its brightness in percent.
+- Every kind of map, also from Blender: give the picture the name of the
+  map and ".sky". "My Room.sky.jpg" goes with "My Room.glb".
+
+The sky doesn't light the map. For the sun, place a light_sun: "angle"
+is where it shines to, "height" how high it stands, in degrees. North is
+to the right in TrenchBroom's view from above. "Sky test" shows how.
 
 
 IF SOMETHING IS WRONG
@@ -168,3 +193,6 @@ CHANGELOG
 0.1.5 - rain splashed inside closed rooms
 0.1.6 - the smallest drops still splashed inside
 0.2.0 - plays maps made in Hammer and Hammer++ (.vmf), with a setup for it
+0.4.0 - maps can have their own sky (a panorama picture)
+0.4.1 - the own sky was too pale
+0.4.2 - the ground turned pale toward the sun

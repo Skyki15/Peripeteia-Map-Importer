@@ -27,7 +27,8 @@ internal sealed class Looks
     {
         _file = file;
         _flat = Plain(new Color32(128, 128, 255, 255), "Map flat normal");
-        _mask = Plain(new Color32(0, 255, 0, 40), "Map surface"); // not metal, nothing in shadow, hardly any shine
+        // Not metal, nothing in shadow, no gloss at all: even a little made the ground pale toward the sun at a flat angle.
+        _mask = Plain(new Color32(0, 255, 0, 0), "Map surface");
         _solid = Template(false);
         _holes = Template(true);
     }
@@ -114,7 +115,7 @@ internal sealed class Looks
         Col("_Color", tint);
         Map("_MaskMap", _mask);
         Num("_Metallic", 0f);
-        Num("_Smoothness", 0.15f);
+        Num("_Smoothness", 0f);
         Num("_MetallicRemapMin", 0f);
         Num("_MetallicRemapMax", 1f);
         Num("_SmoothnessRemapMin", 0f);

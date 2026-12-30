@@ -208,7 +208,11 @@ internal static class Menu
     private static void Play(MapEntry map, Button b)
     {
         if (!map.IsModel)
-            try { MapFile.Load(map.Path); }
+            try
+            {
+                if (map.IsBig) BlockFile.Open(map.Path);
+                else MapFile.Load(map.Path);
+            }
             catch (Exception e)
             {
                 Plugin.L.LogError($"The map '{map.Name}' can't be read: {e.Message}.");

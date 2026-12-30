@@ -15,6 +15,9 @@ internal static class Made
         return o;
     }
 
+    /// <summary>Somebody else throws it away.</summary>
+    public static void Forget(UnityEngine.Object o) => All.RemoveAll(x => x.Pointer == o.Pointer);
+
     public static void Clear()
     {
         foreach (var o in All)
@@ -39,6 +42,9 @@ internal static class Util
         }
         catch { return false; }
     }
+
+    /// <summary>How often the game's own memory cleaner has run.</summary>
+    public static int GameCleanings() => Il2CppSystem.GC.CollectionCount(0);
 
     /// <summary>Logs a warning at most once every 10 seconds per key.</summary>
     public static void Warn(string key, Exception e)

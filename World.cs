@@ -48,7 +48,12 @@ internal static class World
     {
         var watch = Stopwatch.StartNew();
         Level level;
-        try { level = entry.IsModel ? ModelMap.Read(entry) : Read(entry); }
+        BigMap big = null;
+        try
+        {
+            if (entry.IsBig) (big, level) = BigMap.Read(entry);
+            else level = entry.IsModel ? ModelMap.Read(entry) : Read(entry);
+        }
         catch (Exception e)
         {
             Plugin.L.LogError($"The map '{entry.Name}' can't be read: {(e is MapException ? e.Message : e.ToString())}. You are in the normal arena.");
@@ -80,12 +85,13 @@ internal static class World
             else level.Bounds = w.Mesh.bounds;
             any = true;
         }
+        if (big is not null) big.Put(root.transform, level.Things[0].At);
         Physics.SyncTransforms();
         long walls = watch.ElapsedMilliseconds;
 
         Util.Try("The light", () => Lights.Build(level, root.transform));
         Util.Try("The rain", Rain.Prepare);
-        Util.Try("The walkable ground", () => Nav.Build(level.Walls.Where(w => (w.Surface & Surface.Solid) != 0).Select(w => w.Mesh).ToList(), level.Bounds));
+        if (big is null) Util.Try("The walkable ground", () => Nav.Build(level.Walls.Where(w => (w.Surface & Surface.Solid) != 0).Select(w => w.Mesh).ToList(), level.Bounds));
         var runner = root.AddComponent<Runner>();
         runner.Begin(level);
 

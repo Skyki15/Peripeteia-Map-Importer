@@ -21,6 +21,7 @@ internal static class Session
         Playing = null;
         Util.Try("Clearing the last map away", () =>
         {
+            BigMap.Stop();
             Nav.Clear();
             Made.Clear();
         });
