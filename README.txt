@@ -1,11 +1,11 @@
-Map Importer 0.4.2 (Peripeteia)
+Map Importer 0.4.3 (Peripeteia)
 ===============================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
 modelled as a whole in Blender or the like (.glb, .gltf, .fbx). A
 temporary helper until the game's own level importer is out.
 
-This is a first test version.
+This is a test version.
 
 - "Custom maps" in the main menu, under Load Game, lists the maps in
   the folder BepInEx\plugins\MapImporter\Maps. Click one to play it.
@@ -17,8 +17,8 @@ This is a first test version.
   quickload key starts the map again and reads its file again, so you
   can save in the editor and try the change right away. After a death
   the reload key does the same.
-- "Test map" shows a bit of everything. "Hammer test map" is the same map
-  for Hammer++.
+- The mod comes without maps: make your own, or put maps from others into
+  that folder.
 
 
 REQUIREMENTS
@@ -29,6 +29,8 @@ REQUIREMENTS
       BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793+dbc82f0.zip
   from https://builds.bepinex.dev/projects/bepinex_be
   BepInEx 5 and the "Unity.Mono" versions do NOT work: the game is IL2CPP.
+- On Linux (Proton), set the launch options in Steam to
+      WINEDLLOVERRIDES="winhttp=n,b" %command%
 
 
 INSTALLATION
@@ -48,9 +50,7 @@ INSTALLATION
 
 Updating from an older version: extract the new zip over the old one, then
 copy the TrenchBroom folder again as described below, for the new settings
-(in Hammer++ the .fgd is used where it is). The zip replaces "Test map",
-"Hammer test map" and "Sky test": if you changed one of them, save it
-under another name first. Your own maps are left alone.
+(in Hammer++ the .fgd is used where it is). All maps are left alone.
 
 
 SETTING UP TRENCHBROOM
@@ -162,7 +162,7 @@ is a good size). Its middle is north, its upper edge straight up.
 
 The sky doesn't light the map. For the sun, place a light_sun: "angle"
 is where it shines to, "height" how high it stands, in degrees. North is
-to the right in TrenchBroom's view from above. "Sky test" shows how.
+to the right in TrenchBroom's view from above.
 
 
 IF SOMETHING IS WRONG
@@ -196,3 +196,4 @@ CHANGELOG
 0.4.0 - maps can have their own sky (a panorama picture)
 0.4.1 - the own sky was too pale
 0.4.2 - the ground turned pale toward the sun
+0.4.3 - the test maps are no longer part of it

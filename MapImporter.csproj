@@ -31,7 +31,7 @@
     <Reference Include="$(BepInExDir)\interop\*.dll" Private="false" />
   </ItemGroup>
 
-  <!-- After building, copy the plugin into BepInEx\plugins, with the test maps and the files for TrenchBroom and Hammer.
+  <!-- After building, copy the plugin into BepInEx\plugins, with the textures and the files for TrenchBroom and Hammer.
        Maps and textures that are already in there are never touched: they may have been edited. -->
   <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
     <ItemGroup>
