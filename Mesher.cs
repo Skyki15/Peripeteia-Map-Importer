@@ -44,8 +44,12 @@ internal static class Mesher
         }
     }
 
-    /// <summary>Brush entities that aren't walls: areas that do something, which this version doesn't have.</summary>
-    private static bool Wall(Entity e) => !e.Class.StartsWith("trigger", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Brush entities that aren't walls: they move, do something, or aren't solid. The mod builds each one by itself.</summary>
+    public static bool IsPart(string c) => c.ToLowerInvariant() is "func_door" or "func_door_rotating" or "func_button" or "func_ladder"
+        or "func_water" or "func_water_analog" || c.StartsWith("trigger", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A brush that only marks a door's hinge with its middle, as in the Quake games.</summary>
+    public static bool IsOrigin(Brush b) => b.Sides.TrueForAll(s => s.Texture.Substring(s.Texture.LastIndexOf('/') + 1).ToLowerInvariant() is "origin" or "toolsorigin");
 
     public static float[] Place(V3 p, double unitsPerMetre) =>
         new[] { (float)(-p.Y / unitsPerMetre), (float)(p.Z / unitsPerMetre), (float)(p.X / unitsPerMetre) };
@@ -60,23 +64,37 @@ internal static class Mesher
         brushes = 0;
         foreach (var e in map.Entities)
         {
-            if (!Wall(e)) continue;
-            foreach (var b in e.Brushes)
-            {
-                var faces = Geometry.Faces(b);
-                if (faces.Count == 0)
-                {
-                    map.Warnings.Add($"line {b.Line}: a brush whose sides don't close a body, left out");
-                    continue;
-                }
-                brushes++;
-                foreach (var f in faces) Add(f, unitsPerMetre, size, pieces, order);
-            }
+            if (!IsPart(e.Class)) Add(e, map, unitsPerMetre, size, Block, pieces, order, ref brushes);
         }
         return order;
     }
 
-    private static void Add(Face f, double units, Func<string, (int w, int h)> size,
+    /// <summary>The pieces of one entity's brushes, one per texture.</summary>
+    public static List<Piece> Build(Entity e, MapFile map, double unitsPerMetre, Func<string, (int w, int h)> size)
+    {
+        var order = new List<Piece>();
+        int n = 0;
+        Add(e, map, unitsPerMetre, size, double.PositiveInfinity, new Dictionary<(string, int, int, int), Piece>(), order, ref n);
+        return order;
+    }
+
+    private static void Add(Entity e, MapFile map, double unitsPerMetre, Func<string, (int w, int h)> size, double block,
+        Dictionary<(string, int, int, int), Piece> pieces, List<Piece> order, ref int brushes)
+    {
+        foreach (var b in e.Brushes)
+        {
+            var faces = Geometry.Faces(b);
+            if (faces.Count == 0)
+            {
+                map.Warnings.Add($"line {b.Line}: a brush whose sides don't close a body, left out");
+                continue;
+            }
+            brushes++;
+            foreach (var f in faces) Add(f, unitsPerMetre, size, block, pieces, order);
+        }
+    }
+
+    private static void Add(Face f, double units, Func<string, (int w, int h)> size, double block,
         Dictionary<(string, int, int, int), Piece> pieces, List<Piece> order)
     {
         var s = f.Side;
@@ -87,7 +105,7 @@ internal static class Mesher
         foreach (var p in f.Points) mid += p;
         mid *= 1.0 / f.Points.Count / units;
         string name = kind == Surface.Both ? s.Texture.ToLowerInvariant() : "";
-        var key = (name, (int)Math.Floor(mid.X / Block), (int)Math.Floor(mid.Y / Block), (int)Math.Floor(mid.Z / Block));
+        var key = (name, (int)Math.Floor(mid.X / block), (int)Math.Floor(mid.Y / block), (int)Math.Floor(mid.Z / block));
         if (!pieces.TryGetValue(key, out var piece) || piece.Corners > 60000)
         {
             piece = new Piece { Texture = kind == Surface.Both ? s.Texture : "", Surface = kind };
@@ -122,7 +140,24 @@ internal static class Mesher
         }
     }
 
-    private static double[] Dir(V3 v) => new[] { -v.Y, v.Z, v.X };
+    /// <summary>Water is seen from below too: its upper side a second time, the other way round.</summary>
+    public static void FromBelow(Piece p)
+    {
+        var lids = new List<int>();
+        for (int i = 0; i < p.Triangles.Count; i += 3)
+            if (p.Normals[p.Triangles[i] * 3 + 1] > 0.7f) lids.AddRange(new[] { p.Triangles[i], p.Triangles[i + 1], p.Triangles[i + 2] });
+        for (int i = 0; i < lids.Count; i += 3)
+            foreach (int c in new[] { lids[i], lids[i + 2], lids[i + 1] })
+            {
+                p.Triangles.Add(p.Corners);
+                for (int k = 0; k < 3; k++) p.Normals.Add(-p.Normals[c * 3 + k]);
+                for (int k = 0; k < 4; k++) p.Tangents.Add(p.Tangents[c * 4 + k]);
+                for (int k = 0; k < 2; k++) p.Uvs.Add(p.Uvs[c * 2 + k]);
+                p.Points.AddRange(new[] { p.Points[c * 3], p.Points[c * 3 + 1], p.Points[c * 3 + 2] });
+            }
+    }
+
+    public static double[] Dir(V3 v) => new[] { -v.Y, v.Z, v.X };
     private static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     private static double[] Cross(double[] a, double[] b) =>
         new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };

@@ -1,4 +1,4 @@
-Map Importer 0.4.3 (Peripeteia)
+Map Importer 0.6.4 (Peripeteia)
 ===============================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -10,15 +10,39 @@ This is a test version.
 - "Custom maps" in the main menu, under Load Game, lists the maps in
   the folder BepInEx\plugins\MapImporter\Maps. Click one to play it.
 - A map can hold walls, a player start, NPCs (all of the game's, with
-  patrols), items, lamps and a sun.
+  patrols), items, lamps, a sun, doors, buttons, ladders, water to swim
+  in and triggers.
 - NPCs find their way by themselves: the walkable ground is worked out
   when the map loads.
-- You can't save in a custom map, and your saves are left alone. The
-  quickload key starts the map again and reads its file again, so you
-  can save in the editor and try the change right away. After a death
-  the reload key does the same.
+- You can save in a custom map, see SAVING below. Your saves of the
+  game itself are left alone.
+- As long as you haven't saved, the quickload key starts the map again
+  and reads its file again, so you can save in the editor and try the
+  change right away. After a death the reload key does the same.
 - The mod comes without maps: make your own, or put maps from others into
   that folder.
+
+
+SAVING
+------
+- Save as in the game: with the quicksave key, or in the pause menu.
+- The quickload key, and the reload key after a death, bring back the
+  save you made or loaded since you started the map.
+- In the main menu they are under Load Game, below the game's own saves,
+  with the name of the map in front. You can delete them there too.
+- Every map has its own saves, in
+      BepInEx\plugins\MapImporter\Saves
+- In a custom map, Save Game and Load Game in the pause menu list
+  everything: the saves of this map, those of other maps with their map
+  in front, and those of the story with "Story:" in front. In Save Game
+  the others are grey: you can only save over the ones of this map. Story
+  saves can only be deleted in the main menu.
+- If you change a map, its old saves still work, with the new walls. The
+  NPCs and items stay as they were saved, so start the map again to see
+  new ones.
+- When she comes from another map, the game saves once by itself, under
+  the name Autosave (not if autosave is off in the options). Otherwise it
+  doesn't save by itself in a custom map.
 
 
 REQUIREMENTS
@@ -125,7 +149,37 @@ BUILDING
   Maps\textures\mine\wall.png goes with materials\mine\wall.vtf
 - Textures with a special meaning, in "common": clip and sky are solid
   but unseen, nodraw too.
-- Doors, triggers, ladders and water don't work yet.
+
+
+DOORS, LADDERS, WATER, TRIGGERS
+-------------------------------
+These are made of blocks. Draw the block, right-click it and choose
+Create Brush Entity (in Hammer++: Ctrl+T), then pick what it is:
+
+    func_door_rotating  a door that swings open
+    func_door           a door that slides to a side, up or down
+    func_button         a button for the use key
+    func_ladder         a ladder: a flat block against the wall, as high
+                        as the edge she shall get to
+    func_water          water to swim in
+    trigger_once        sets something off when she comes in, once
+    trigger_multiple    the same, every time
+    trigger_hurt        hurts her while she is in it
+    trigger_teleport    takes her to an info_teleport_destination
+    trigger_changelevel goes on to another map, she keeps her things
+
+- Doors open with the use key, and NPCs open them too. A locked one only
+  opens by a button or trigger.
+- Buttons and triggers have a "target": the "targetname" of what they
+  set off. Doors of that name open. NPCs and items of that name are not
+  there before they are called.
+- "message" shows a text on the screen.
+- Climb by walking against the ladder, away from it goes down. Jump lets
+  go, crouch slides down.
+- Swim to where you look. Jump and crouch go up and down.
+- Triggers aren't seen in the game, whatever texture they have.
+- NPCs neither climb nor swim.
+- Maps from Blender can't have these yet.
 
 
 MAPS FROM BLENDER
@@ -174,7 +228,8 @@ don't exist, broken brushes and in which line of the file.
 UNINSTALL
 ---------
 Delete the folder BepInEx\plugins\MapImporter. Your maps are in it, in
-the folder Maps: keep a copy. Saves aren't touched by the mod.
+the folder Maps, and your saves in them, in the folder Saves: keep a
+copy. The saves of the game itself aren't touched by the mod.
 
 
 THANKS
@@ -197,3 +252,9 @@ CHANGELOG
 0.4.1 - the own sky was too pale
 0.4.2 - the ground turned pale toward the sun
 0.4.3 - the test maps are no longer part of it
+0.5.0 - doors, buttons, ladders, water and triggers
+0.6.0 - saving in custom maps
+0.6.1 - these saves are under Load Game in the main menu too
+0.6.2 - she lost her things on the way to another map
+0.6.3 - in a custom map Load Game lists all saves, not only its own
+0.6.4 - Save Game does too, the others in grey

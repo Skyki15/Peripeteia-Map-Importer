@@ -26,10 +26,20 @@ internal static class Things
             Plugin.L.LogWarning($"{level.Entry.Name}: no player start (info_player_start) in the map. She starts near its middle.");
             return (at + Vector3.up * HalfHeight, 0f);
         }
-        var p = t.At;
+        return (Stand(t.At), t.Yaw);
+    }
+
+    /// <summary>Where her middle is if she stands on the floor under this point.</summary>
+    public static Vector3 Stand(Vector3 p)
+    {
         if (Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 4f, 1, QueryTriggerInteraction.Ignore))
             p.y = floor.point.y + HalfHeight;
-        return (p, t.Yaw);
+        return p;
+    }
+
+    public static void Look(float yaw)
+    {
+        foreach (var cam in Object.FindObjectsOfType<CameraPivot>()) cam.forceRotation(new Vector3(0f, yaw, 0f));
     }
 
     public static void PutPlayer(Vector3 at, float yaw)
@@ -46,7 +56,72 @@ internal static class Things
         pm.transform.position = at;
         if (on) body.enabled = true;
         Physics.SyncTransforms();
-        foreach (var cam in Object.FindObjectsOfType<CameraPivot>()) cam.forceRotation(new Vector3(0f, yaw, 0f));
+        Look(yaw);
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    /// <summary>The NPCs and items of the map that are in the level, and what they are there (null: gone since).</summary>
+    public static readonly List<(Thing Thing, GameObject Go)> Placed = new();
+
+    /// <summary>Every NPC and item the map has, with its name in a save.</summary>
+    public static Dictionary<Thing, string> Names(Level level) =>
+        Kept.Names(level.Things.Where(t => t.Is("npc") || t.Is("item")), t => ($"{t.Class} {t.Text("name")}", t.At.x, t.At.y, t.At.z));
+
+    /// <summary>Which of them the game has saved, and under which number.</summary>
+    public static void Keep(Kept save, Level level)
+    {
+        var names = Names(level);
+        foreach (var (t, go) in Placed)
+        {
+            if (!Util.Alive(go)) { save.Things[names[t]] = (Fate.Gone, 0); continue; }
+            var s = go.GetComponent<SaveSystemComponent>();
+            save.Things[names[t]] = Util.Alive(s) ? (Fate.Saved, s.instanceID) : (Fate.Again, 0);
+        }
+    }
+
+    /// <summary>
+    /// The game has made the saved NPCs and items again. It doesn't know where they walk, and not that they're hostile:
+    /// they get that back here. The hostile ones are handed back, as in <see cref="PutNpcs"/>.
+    /// </summary>
+    public static List<EnemyController> Restore(Level level, Transform root)
+    {
+        var hostile = new List<EnemyController>();
+        if (Saves.Kept is not { } save) return hostile;
+        var there = new Dictionary<int, GameObject>();
+        foreach (var s in Object.FindObjectsOfType<SaveSystemComponent>(true)) there[s.instanceID] = s.gameObject;
+        var again = new List<Thing>();
+        int back = 0, walkers = 0, missing = 0;
+        foreach (var (t, name) in Names(level))
+        {
+            if (!save.Things.TryGetValue(name, out var k)) continue;
+            if (k.Fate == Fate.Again) { again.Add(t); continue; }
+            var go = k.Fate == Fate.Saved && there.TryGetValue(k.Id, out var found) ? found : null;
+            Placed.Add((t, go));
+            if (go is null)
+            {
+                if (k.Fate == Fate.Saved) missing++;
+                continue;
+            }
+            back++;
+            if (!t.Is("npc")) continue;
+            var ec = go.GetComponentInChildren<EnemyController>(true);
+            if (!Util.Alive(ec)) continue;
+            Util.Try("An NPC's walk", () =>
+            {
+                if (!Walk(level, t, ec, root)) return;
+                walkers++;
+                if (ec.NodeNumber >= ec.PatrolNodes.Length) ec.NodeNumber = 0;
+            });
+            if (t.On("hostile", true)) hostile.Add(ec);
+        }
+        Plugin.L.LogInfo($"NPCs and items from the save: {back} are back, {missing} missing, {walkers} with a patrol, {hostile.Count} hostile, {again.Count} placed again.");
+        if (again.Count > 0)
+        {
+            PutItems(level, again);
+            hostile.AddRange(PutNpcs(level, again, root));
+        }
+        return hostile;
     }
 
     // ------------------------------------------------------------------ NPCs
@@ -73,11 +148,14 @@ internal static class Things
         return list.OrderBy(k => k.Prefab, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Places the map's NPCs. The hostile ones are handed back: they turn on her once they have started.</summary>
-    public static List<EnemyController> PutNpcs(Level level, Transform root)
+    /// <summary>NPCs and items with a name come when a button or trigger calls that name, all others are there from the start.</summary>
+    public static List<Thing> AtOnce(Level level) => level.Things.Where(t => t.Text("targetname").Length == 0).ToList();
+
+    /// <summary>Places the NPCs among these things. The hostile ones are handed back: they turn on her once they have started.</summary>
+    public static List<EnemyController> PutNpcs(Level level, List<Thing> things, Transform root)
     {
         var hostile = new List<EnemyController>();
-        var wanted = level.Things.Where(t => t.Is("npc")).ToList();
+        var wanted = things.Where(t => t.Is("npc")).ToList();
         if (wanted.Count == 0) return hostile;
         var kinds = Npcs();
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -99,21 +177,9 @@ internal static class Things
                 var go = Object.Instantiate(kind.Source.Cast<Object>(), spot.position, Quaternion.Euler(0f, t.Yaw, 0f))?.TryCast<GameObject>();
                 if (!Util.Alive(go)) continue;
                 var ec = go.GetComponentInChildren<EnemyController>(true);
-                var route = Route(level, t);
-                if (route.Count > 0 && Util.Alive(ec))
-                {
-                    // Set before it starts: without points of its own the game makes the place it stands on its only one.
-                    var nodes = new Il2CppReferenceArray<Transform>(route.Count);
-                    for (int i = 0; i < route.Count; i++)
-                    {
-                        var node = new GameObject($"patrol {name} {i + 1}");
-                        node.transform.SetParent(root, false);
-                        node.transform.position = NavMesh.SamplePosition(route[i] + Vector3.down * 0.9f, out var on, 2.5f, NavMesh.AllAreas) ? on.position : route[i];
-                        nodes[i] = node.transform;
-                    }
-                    ec.PatrolNodes = nodes;
-                    walkers++;
-                }
+                Placed.Add((t, go));
+                // Set before it starts: without points of its own the game makes the place it stands on its only one.
+                if (Util.Alive(ec) && Walk(level, t, ec, root)) walkers++;
                 if (!go.activeSelf) go.SetActive(true);
                 put++;
                 if (t.On("hostile", true) && Util.Alive(ec)) hostile.Add(ec);
@@ -124,6 +190,23 @@ internal static class Things
         if (unknown.Count > 0)
             Plugin.L.LogWarning($"{level.Entry.Name}: no NPC called {string.Join(", ", unknown)}. There are: {string.Join(", ", kinds.Select(k => k.Prefab))}.");
         return hostile;
+    }
+
+    /// <summary>Gives an NPC the points it walks to. False: it has none in the map.</summary>
+    private static bool Walk(Level level, Thing t, EnemyController ec, Transform root)
+    {
+        var route = Route(level, t);
+        if (route.Count == 0) return false;
+        var nodes = new Il2CppReferenceArray<Transform>(route.Count);
+        for (int i = 0; i < route.Count; i++)
+        {
+            var node = new GameObject($"patrol {ec.name} {i + 1}");
+            node.transform.SetParent(root, false);
+            node.transform.position = NavMesh.SamplePosition(route[i] + Vector3.down * 0.9f, out var on, 2.5f, NavMesh.AllAreas) ? on.position : route[i];
+            nodes[i] = node.transform;
+        }
+        ec.PatrolNodes = nodes;
+        return true;
     }
 
     /// <summary>
@@ -167,9 +250,9 @@ internal static class Things
         public GameObject Source;
     }
 
-    public static void PutItems(Level level)
+    public static void PutItems(Level level, List<Thing> things)
     {
-        var wanted = level.Things.Where(t => t.Is("item")).ToList();
+        var wanted = things.Where(t => t.Is("item")).ToList();
         if (wanted.Count == 0) return;
         var all = new List<Item>();
         foreach (var obj in Resources.FindObjectsOfTypeAll(Il2CppType.Of<ItemInfo>()))
@@ -194,6 +277,7 @@ internal static class Things
             {
                 var go = Object.Instantiate(item.Source.Cast<Object>(), t.At, Quaternion.Euler(0f, t.Yaw, 0f))?.TryCast<GameObject>();
                 if (!Util.Alive(go)) continue;
+                Placed.Add((t, go));
                 if (!go.activeSelf) go.SetActive(true);
                 put++;
             }

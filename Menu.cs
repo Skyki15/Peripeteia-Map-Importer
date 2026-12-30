@@ -153,13 +153,7 @@ internal static class Menu
         foreach (var b in Slots)
         {
             var t = b.GetComponentInChildren<Text>(true);
-            if (!Util.Alive(t)) continue;
-            // A long map name gets smaller instead of running off the button.
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Truncate;
-            t.resizeTextMaxSize = t.fontSize;
-            t.resizeTextMinSize = 6;
-            t.resizeTextForBestFit = true;
+            if (Util.Alive(t)) Fit(t);
         }
         Set(_back, "Back", () =>
         {
@@ -168,6 +162,38 @@ internal static class Menu
         });
         Plugin.L.LogInfo($"Map list made with {Slots.Count} places.");
         return true;
+    }
+
+    /// <summary>A long name gets smaller instead of running off the button.</summary>
+    private static void Fit(Text t)
+    {
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Truncate;
+        t.resizeTextMaxSize = t.fontSize;
+        t.resizeTextMinSize = 6;
+        t.resizeTextForBestFit = true;
+    }
+
+    /// <summary>
+    /// The game's list of saves is on the screen. The names of those from elsewhere are longer than its own; and where it's
+    /// about saving they are grey, there they can't be picked.
+    /// </summary>
+    public static void FitSaves(SaveSelectionMenu list)
+    {
+        if (!Util.Alive(list.content) || list.saveNamesAndButtons is not { } names) return;
+        // The saves are at the end of the list, "New save" is above them. (Their labels may be translated by now.)
+        var buttons = list.content.GetComponentsInChildren<Button>(true);
+        int above = buttons.Length - names.Count;
+        for (int i = 0; above >= 0 && i < names.Count; i++)
+        {
+            if (!Saves.Shows(names[i].saveName)) continue;
+            var b = buttons[above + i];
+            var t = b.GetComponentInChildren<Text>(true);
+            if (Util.Alive(t)) Fit(t);
+            if (!list.inSavingMode) continue;
+            b.interactable = false;
+            if (Util.Alive(t)) t.color = new Color(t.color.r, t.color.g, t.color.b, t.color.a * 0.45f);
+        }
     }
 
     private static void Fill()
@@ -207,26 +233,21 @@ internal static class Menu
     /// </summary>
     private static void Play(MapEntry map, Button b)
     {
-        if (!map.IsModel)
-            try
-            {
-                if (map.IsBig) BlockFile.Open(map.Path);
-                else MapFile.Load(map.Path);
-            }
-            catch (Exception e)
-            {
-                Plugin.L.LogError($"The map '{map.Name}' can't be read: {e.Message}.");
-                var text = b.GetComponentInChildren<Text>(true);
-                if (Util.Alive(text)) text.text = map.Name + ": broken, see log";
-                return;
-            }
+        try { Maps.Check(map); }
+        catch (Exception e)
+        {
+            Plugin.L.LogError($"The map '{map.Name}' can't be read: {e.Message}.");
+            var text = b.GetComponentInChildren<Text>(true);
+            if (Util.Alive(text)) text.text = map.Name + ": broken, see log";
+            return;
+        }
         var arena = Named(_levels, Session.Host);
         if (arena is null)
         {
             Plugin.L.LogWarning("The arena's button on the level select screen wasn't found, so the map can't be started.");
             return;
         }
-        Session.Next = map;
+        Session.Start(map);
         var ray = _screen.GetComponent<GraphicRaycaster>();
         if (Util.Alive(ray)) ray.enabled = false; // one click is enough
         Plugin.L.LogInfo($"Starting the map '{map.Name}'.");

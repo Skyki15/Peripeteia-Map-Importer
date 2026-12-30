@@ -26,6 +26,7 @@ internal sealed class Level
     public Thing World = new() { Class = "worldspawn" };
     public readonly List<Wall> Walls = new();
     public readonly List<Thing> Things = new();
+    public readonly List<Part> Parts = new();
     public Bounds Bounds;
 }
 
@@ -69,6 +70,8 @@ internal static class World
             if (!go.activeSelf) continue;
             go.SetActive(false);
             off++;
+            // What lies around in the arena isn't part of the map, so it doesn't belong into a save of it either.
+            foreach (var s in go.GetComponentsInChildren<SaveSystemComponent>(true)) Object.DestroyImmediate(s);
         }
 
         // The arena's baked light would colour her and the NPCs as if they stood in the arena.
@@ -85,7 +88,7 @@ internal static class World
             else level.Bounds = w.Mesh.bounds;
             any = true;
         }
-        if (big is not null) big.Put(root.transform, level.Things[0].At);
+        if (big is not null) big.Put(root.transform, Saves.Kept?.At is { } at ? new Vector3(at[0], at[1], at[2]) : level.Things[0].At);
         Physics.SyncTransforms();
         long walls = watch.ElapsedMilliseconds;
 
@@ -94,6 +97,7 @@ internal static class World
         if (big is null) Util.Try("The walkable ground", () => Nav.Build(level.Walls.Where(w => (w.Surface & Surface.Solid) != 0).Select(w => w.Mesh).ToList(), level.Bounds));
         var runner = root.AddComponent<Runner>();
         runner.Begin(level);
+        Util.Try("Doors, ladders, water and triggers", () => Parts.Build(level, root.transform, runner.Arrive));
 
         Plugin.L.LogInfo($"Map '{entry.Name}': {level.Walls.Count} pieces ({solid} solid), {triangles} triangles, {level.Bounds.size.x:0} x {level.Bounds.size.z:0} m and {level.Bounds.size.y:0} m high, "
                          + $"{level.Things.Count} things placed; {off} objects of the arena switched off; {walls} ms for the walls, {watch.ElapsedMilliseconds} ms in all.");
@@ -101,7 +105,7 @@ internal static class World
     }
 
     /// <summary>What may be placed in a map as a point, walls aside.</summary>
-    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun" };
+    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun", "info_teleport_destination" };
 
     /// <summary>Reads a .map or .vmf file: its walls as meshes, and what is placed in it.</summary>
     private static Level Read(MapEntry entry)
@@ -128,11 +132,14 @@ internal static class World
                 Surface = p.Surface
             });
         }
+        int warned = map.Warnings.Count;
         foreach (var e in map.Entities)
         {
             if (e.Class.Equals("worldspawn", StringComparison.OrdinalIgnoreCase)) level.World = Thing.From(e, UnitsPerMetre);
             else if (e.Brushes.Count == 0) level.Things.Add(Thing.From(e, UnitsPerMetre));
+            else if (Mesher.IsPart(e.Class) && PartOf(e, map, looks) is { } part) level.Parts.Add(part);
         }
+        foreach (var w in map.Warnings.Skip(warned)) Plugin.L.LogWarning($"{file}, {w}.");
         if (looks.Missing.Remove(NoTexture))
             Plugin.L.LogInfo($"{file}: some blocks have no texture yet, shown as purple checks. Pick one for them in the editor.");
         if (looks.Missing.Count > 0)
@@ -141,6 +148,35 @@ internal static class World
         if (strange.Count > 0) Plugin.L.LogInfo($"{file}: left out, as the mod doesn't know them: {string.Join(", ", strange)}.");
         Plugin.L.LogInfo($"{file} read: {brushes} brushes, {map.Entities.Count} entities.");
         return level;
+    }
+
+    /// <summary>A door, ladder, water or trigger with its meshes, or null if there is nothing to it.</summary>
+    private static Part PartOf(Entity e, MapFile map, Looks looks)
+    {
+        var part = new Part { Thing = Thing.From(e, UnitsPerMetre), Area = Area.Of(e, UnitsPerMetre) };
+        if (part.Area.Empty) return null;
+        var mid = part.Area.Middle;
+        part.Thing.At = new Vector3(mid[0], mid[1], mid[2]);
+        if (part.IsDoor || part.IsButton) part.Shape = DoorShape.Of(e, UnitsPerMetre);
+        else if (!part.IsLadder && !part.IsWater) return part; // triggers aren't seen
+        int n = 0;
+        foreach (var p in Mesher.Build(e, map, UnitsPerMetre, looks.Size))
+        {
+            var surface = part.IsWater ? p.Surface & Surface.Seen : p.Surface;
+            if (surface == Surface.None) continue;
+            bool seen = (surface & Surface.Seen) != 0;
+            part.Shape?.Turn(p);
+            if (part.IsWater) Mesher.FromBelow(p);
+            string name = $"{e.Class} {(seen ? p.Texture : "invisible")}";
+            part.Walls.Add(new Wall
+            {
+                Name = $"{name} {++n}",
+                Mesh = MeshOf(name, p.Points, p.Normals, p.Tangents, p.Uvs, p.Triangles),
+                Material = !seen ? null : part.IsWater ? looks.Water(p.Texture, part.Thing.Num("alpha", 65f) / 100f) : looks.Material(p.Texture),
+                Surface = surface
+            });
+        }
+        return part;
     }
 
     public static Mesh MeshOf(string name, List<float> points, List<float> normals, List<float> tangents, List<float> uvs, List<int> triangles)
@@ -173,7 +209,7 @@ internal static class World
         return m;
     }
 
-    private static void Put(Wall w, Transform parent)
+    public static void Put(Wall w, Transform parent)
     {
         var go = new GameObject(w.Name) { layer = 0 };
         go.transform.SetParent(parent, false);

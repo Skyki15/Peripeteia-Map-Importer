@@ -159,6 +159,31 @@ internal static class Lights
         look.sharedProfile = profile;
     }
 
+    /// <summary>The look with her eyes under water, switched off to begin with: darker, and green and blue are what's left.</summary>
+    public static Volume Under(Transform root)
+    {
+        int layer = 8;
+        foreach (var v in Object.FindObjectsOfType<Volume>())
+            if (Util.Alive(v) && v.isGlobal && v.priority == 500f) layer = v.gameObject.layer;
+        var profile = Made.Add(ScriptableObject.CreateInstance<VolumeProfile>());
+        profile.hideFlags = HideFlags.DontSave;
+        Part<ColorAdjustments>(profile, c =>
+        {
+            c.colorFilter.overrideState = true;
+            c.colorFilter.value = new Color(0.35f, 0.75f, 0.8f, 1f);
+            c.contrast.overrideState = true;
+            c.contrast.value = -20f;
+        });
+        var go = new GameObject("under water") { layer = layer };
+        go.transform.SetParent(root, false);
+        var look = go.AddComponent<Volume>();
+        look.isGlobal = true;
+        look.priority = 510f;
+        look.weight = 0f;
+        look.sharedProfile = profile;
+        return look;
+    }
+
     /// <summary>
     /// The map's own sky, or null: a panorama picture, named by "sky" of the map itself, or lying next to the map with the
     /// map's name and ".sky" ("My Room.sky.jpg"), which works for every kind of map.

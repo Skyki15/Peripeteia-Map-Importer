@@ -36,6 +36,13 @@ internal static class Maps
         return list;
     }
 
+    /// <summary>Throws if the map can't be read. A model isn't looked into: that takes as long as loading it.</summary>
+    public static void Check(MapEntry map)
+    {
+        if (map.IsBig) BlockFile.Open(map.Path);
+        else if (!map.IsModel) MapFile.Load(map.Path);
+    }
+
     private static void Look(string folder, List<MapEntry> list)
     {
         foreach (var f in Directory.GetFiles(folder))

@@ -19,6 +19,108 @@
     angles(angle) : "Direction she looks in" : "0 0 0"
 ]
 
+@PointClass size(-16 -16 -32, 16 16 32) color(120 220 160) = info_teleport_destination : "Where a teleport leads to"
+[
+    targetname(target_source) : "Name"
+    angles(angle) : "Direction she looks in" : "0 0 0"
+]
+
+@SolidClass = func_door_rotating : "A door that swings open. The use key opens it, NPCs do too"
+[
+    targetname(target_source) : "Name, for buttons and triggers"
+    locked(choices) : "Locked: only a button or trigger opens it" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+    open(choices) : "Open at the start" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+    wait(string) : "Closes by itself after so many seconds (empty: stays open)"
+    hinge(choices) : "The end it hangs at" : "0" =
+    [
+        "0" : "One"
+        "1" : "The other"
+    ]
+    distance(integer) : "How far it opens, in degrees. Below 0: to the other side" : 90
+    speed(integer) : "Degrees a second" : 90
+]
+
+@SolidClass = func_door : "A door that slides open. The use key opens it, NPCs do too"
+[
+    targetname(target_source) : "Name, for buttons and triggers"
+    locked(choices) : "Locked: only a button or trigger opens it" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+    open(choices) : "Open at the start" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+    wait(string) : "Closes by itself after so many seconds (empty: stays open)"
+    direction(choices) : "Slides" : "0" =
+    [
+        "0" : "To one side"
+        "1" : "To the other side"
+        "2" : "Up"
+        "3" : "Down"
+    ]
+    distance(string) : "How far, in map units (empty: its own size)"
+    speed(integer) : "Map units a second" : 64
+]
+
+@SolidClass = func_button : "A button for the use key"
+[
+    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    text(string) : "Press X to ..." : "press the button"
+    message(string) : "Text on the screen"
+    delay(string) : "Seconds until it happens"
+    wait(string) : "Seconds until it can be pressed again (-1: only once)"
+]
+
+@SolidClass = func_ladder : "A ladder: a flat block against the wall, up to the edge"
+[
+]
+
+@SolidClass = func_water : "Water to swim in"
+[
+    alpha(integer) : "How much it hides, in percent" : 65
+]
+
+@SolidClass = trigger_once : "Sets something off when she comes in, once"
+[
+    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    message(string) : "Text on the screen"
+    delay(string) : "Seconds until it happens"
+]
+
+@SolidClass = trigger_multiple : "Sets something off every time she comes in"
+[
+    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    message(string) : "Text on the screen"
+    delay(string) : "Seconds until it happens"
+    wait(string) : "Seconds until it works again (empty: 1)"
+]
+
+@SolidClass = trigger_hurt : "Hurts her while she is in it"
+[
+    dmg(integer) : "Damage a second" : 10
+]
+
+@SolidClass = trigger_teleport : "Takes her somewhere else"
+[
+    target(target_destination) : "Name of the info_teleport_destination"
+]
+
+@SolidClass = trigger_changelevel : "Goes on to another map. She keeps her things"
+[
+    map(string) : "Name of the map, without its ending"
+]
+
 @PointClass size(-16 -16 -32, 16 16 32) color(255 60 40) = npc : "An NPC"
 [
     name(choices) : "Who" : "Basic Rifleman" =
@@ -82,6 +184,7 @@
     ]
     angles(angle) : "Direction it looks in" : "0 0 0"
     target(target_destination) : "First patrol point (empty: stands still)"
+    targetname(target_source) : "Name. With one it only comes when a button or trigger calls it"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 160 0) = patrol : "A point an NPC walks to. The NPC's target is the targetname of the first point, each point's target is the targetname of the next one"
@@ -423,6 +526,7 @@
         "Yugoslav M53" : "Yugoslav M53"
     ]
     angles(angle) : "Direction" : "0 0 0"
+    targetname(target_source) : "Name. With one it only comes when a button or trigger calls it"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 255 128) sphere(light) = light : "A lamp"

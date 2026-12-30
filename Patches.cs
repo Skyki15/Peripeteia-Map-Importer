@@ -7,26 +7,29 @@ namespace MapImporter;
 
 /// <summary>
 /// Where the mod hooks into the game: a level has loaded (build the map), the main menu (the button), and saving and
-/// loading, which must leave the player's saves alone. Custom maps can't be saved in: a save of one would be a save of
-/// the arena, with her stuck in its walls.
+/// loading, which must leave the player's own saves alone and bring the map along (see <see cref="Saves"/>).
 /// </summary>
 internal static class Patches
 {
-    private static bool _chosen; // a save picked in the load menu, not the quickload key
-
     public static void Apply()
     {
         var h = new Harmony(Plugin.Guid);
         bool level = Patch(h, AccessTools.Method(typeof(SceneManager), nameof(SceneManager.Internal_SceneLoaded)), null, nameof(LevelLoaded));
         bool menu = Patch(h, AccessTools.Method(typeof(MainMenu), nameof(MainMenu.Update)), null, nameof(MenuTick));
-        bool save = Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.SaveProcedure)), nameof(Save), null)
-                    & Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.AutosaveOnLevelStart)), nameof(Save), null);
-        bool load = Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.LoadProcedure)), nameof(Load), null)
+        bool save = Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.SaveProcedure)), nameof(Save), nameof(Saved))
+                    & Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.AutosaveOnLevelStart)), nameof(Autosave), null)
+                    & Patch(h, AccessTools.Method(typeof(SaveVersionController), nameof(SaveVersionController.eraseFile)), nameof(Erase), null);
+        bool load = Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.LoadProcedure)), nameof(Load), nameof(Loaded))
                     & Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.Update)), nameof(Keys), null)
-                    & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.saveButtonPressed)), nameof(Choosing), nameof(Chosen))
-                    & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.confirmLoadButtonPressed)), nameof(Choosing), nameof(Chosen));
+                    & Patch(h, AccessTools.Method(typeof(SaveVersionController), nameof(SaveVersionController.goToSceneLastSavedIn), new[] { typeof(string), typeof(bool) }), nameof(Going), null)
+                    & Patch(h, AccessTools.Method(typeof(AbstractSaveHandler), nameof(AbstractSaveHandler.GeneratePrefabLookup)), null, nameof(Known));
+        bool list = Patch(h, AccessTools.Method(typeof(SaveVersionController), nameof(SaveVersionController.getAllSaveNames)), null, nameof(Listing))
+                    & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.displayAllFiles)), nameof(List), nameof(Listed))
+                    & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.saveButtonPressed)), nameof(Picked), null);
+        bool walk = Patch(h, AccessTools.Method(typeof(PlayerMovement), nameof(PlayerMovement.Update)), nameof(BeforeStep), nameof(AfterStep));
+        bool use = Patch(h, AccessTools.Method(typeof(Interaction), nameof(Interaction.Interact)), null, nameof(Used));
         bool death = Patch(h, AccessTools.Method(typeof(DEAD), nameof(DEAD.Update)), nameof(Dead), null);
-        Plugin.L.LogInfo($"Hooks: level={level} menu={menu} no saving={save} loading={load} death={death}");
+        Plugin.L.LogInfo($"Hooks: level={level} menu={menu} saving={save} loading={load} save list={list} death={death} movement={walk} use={use}");
     }
 
     private static bool Patch(Harmony h, MethodBase method, string prefix, string postfix)
@@ -56,16 +59,70 @@ internal static class Patches
         catch (Exception e) { Util.Warn("menu", e); }
     }
 
-    private static bool Save()
+    /// <summary>Climbing and swimming, around the game's own movement. Without ladders or water in the map there's nothing to do.</summary>
+    private static void BeforeStep(PlayerMovement __instance)
     {
-        if (Session.Playing is null) return true;
-        Plugin.L.LogInfo("Not saved: custom maps can't be saved in.");
+        if (Session.Playing is null || !Parts.Any) return;
+        try { Walk.Before(__instance); }
+        catch (Exception e) { Util.Warn("movement", e); }
+    }
+
+    private static void AfterStep(PlayerMovement __instance)
+    {
+        if (Session.Playing is null || !Parts.Any) return;
+        try { Walk.After(__instance); }
+        catch (Exception e) { Util.Warn("movement", e); }
+    }
+
+    private static void Used(Interaction __instance)
+    {
+        if (Session.Playing is null || !Parts.Any) return;
+        try { Parts.Used(__instance); }
+        catch (Exception e) { Util.Warn("use", e); }
+    }
+
+    private static bool Save(string __1)
+    {
+        try { return Saves.Before(__1); }
+        catch (Exception e)
+        {
+            Plugin.L.LogError($"Not saved: {e}");
+            return false;
+        }
+    }
+
+    private static void Saved()
+    {
+        try { Saves.After(); }
+        catch (Exception e) { Plugin.L.LogError($"The map's doors and triggers couldn't be saved: {e}"); }
+    }
+
+    /// <summary>The game saves at the start of a level by itself: not in a custom map.</summary>
+    private static bool Autosave() => Session.Playing is null;
+
+    /// <summary>The game deletes a save (or empties it, to write it anew): in a custom map only one of that map's.</summary>
+    private static bool Erase(string saveName)
+    {
+        if (Saves.Shows(saveName))
+        {
+            try { Saves.Delete(saveName); }
+            catch (Exception e) { Plugin.L.LogError($"'{saveName}' couldn't be deleted: {e.Message}"); }
+            return false;
+        }
+        if (Session.Playing is null || Saves.Ours) return true;
+        Plugin.L.LogWarning("Not deleted: only the saves of this map can be deleted here.");
         return false;
     }
 
+    private static void Known(AbstractSaveHandler __instance)
+    {
+        try { Saves.Know(__instance); }
+        catch (Exception e) { Util.Warn("prefab list", e); }
+    }
+
     /// <summary>
-    /// The quickload key starts the map again. Where saving is blocked the game doesn't get as far as loading: it answers
-    /// this key with "Saving disabled" too, so it's looked at before the game does.
+    /// The quickload key. Where saving is blocked the game doesn't get as far as loading: it answers this key with
+    /// "Saving disabled" too, so it's looked at before the game does.
     /// </summary>
     private static bool Keys(SaveHandler __instance)
     {
@@ -73,7 +130,7 @@ internal static class Patches
         try
         {
             if (!Util.Alive(__instance.loadBind) || !__instance.loadBind.justNowDown()) return true;
-            Session.Restart();
+            Session.Again();
             return false;
         }
         catch (Exception e)
@@ -83,26 +140,75 @@ internal static class Patches
         }
     }
 
-    private static void Choosing() => _chosen = true;
-    private static void Chosen() => _chosen = false;
+    /// <summary>The list comes up, to save or to load.</summary>
+    private static void List(bool saving) => _toSave = saving;
+    private static bool _toSave;
 
     /// <summary>
-    /// Loading in a custom map: a save picked in the menu is loaded with its level loaded afresh, even if that's the
-    /// arena (the game would load it into the custom map). Anything else that wants to load starts the map again.
+    /// Load Game lists the saves of all custom maps too, after the game's own; and in a custom map everything there is,
+    /// this map's first. There Save Game shows the same list, or the others look lost; but they can't be saved over.
     /// </summary>
-    private static bool Load(string saveName)
+    private static void Listing(Il2CppSystem.Collections.Generic.List<string> __result)
     {
-        if (Session.Playing is null) return true;
         try
         {
-            if (_chosen) SaveVersionController.goToSceneLastSavedIn(saveName, true);
-            else Session.Restart();
+            Saves.Forget();
+            if (__result is null || (Session.Playing is null ? _toSave || SceneManager.GetActiveScene().name != "main menu" : !Saves.Ours)) return;
+            int own = __result.Count;
+            var more = Saves.List();
+            foreach (var name in more) __result.Add(name);
+            Plugin.L.LogInfo($"{(_toSave ? "Save" : "Load")} Game: {own} saves, and {more.Count} from elsewhere.");
         }
+        catch (Exception e) { Util.Warn("save list", e); }
+    }
+
+    private static void Listed(SaveSelectionMenu __instance)
+    {
+        try { Menu.FitSaves(__instance); }
+        catch (Exception e) { Util.Warn("save list", e); }
+    }
+
+    /// <summary>A click in the list. A save from elsewhere is only shown where it's about saving.</summary>
+    private static bool Picked(SaveSelectionMenu __instance, string savename) => !__instance.inSavingMode || !Saves.Shows(savename);
+
+    /// <summary>The game goes to the level of a save: one of those that are shown from elsewhere, or in a custom map one of its own.</summary>
+    private static bool Going(string saveName)
+    {
+        try
+        {
+            if (Session.Through) return true;
+            if (!Saves.Shows(saveName)) return Session.Playing is null || Session.Resume(saveName);
+            Session.FromMenu(saveName);
+            return false;
+        }
+        catch (Exception e)
+        {
+            Plugin.L.LogError($"Loading failed: {e}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Loading in a custom map. When the map has just started with a save (enteringScene), the game loads it; anything
+    /// else that wants to load would put the save into the map as it is now, so the level loads afresh first.
+    /// </summary>
+    private static bool Load(bool enteringScene, string saveName)
+    {
+        if (Session.Playing is null) return true;
+        if (enteringScene) return Saves.Resume is not null && Saves.Ours;
+        try { SaveVersionController.goToSceneLastSavedIn(saveName, true); }
         catch (Exception e) { Plugin.L.LogError($"Loading failed: {e}"); }
         return false;
     }
 
-    /// <summary>After her death the reload key starts the map again, not the last save.</summary>
+    private static void Loaded(bool enteringScene)
+    {
+        if (Session.Playing is null || !enteringScene) return;
+        try { Saves.Loaded(); }
+        catch (Exception e) { Util.Warn("load", e); }
+    }
+
+    /// <summary>After her death the reload key brings back the map's save, or starts the map again.</summary>
     private static bool Dead(DEAD __instance)
     {
         if (Session.Playing is null) return true;
@@ -112,7 +218,7 @@ internal static class Patches
                          || Util.Alive(__instance.quickLoadKeybind) && __instance.quickLoadKeybind.justNowDown();
             if (!again) return true;
             __instance.enabled = false;
-            Session.Restart();
+            Session.Again();
             return false;
         }
         catch (Exception e)
