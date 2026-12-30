@@ -1,0 +1,170 @@
+Map Importer 0.2.0 (Peripeteia)
+===============================
+
+Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
+modelled as a whole in Blender or the like (.glb, .gltf, .fbx). A
+temporary helper until the game's own level importer is out.
+
+This is a first test version.
+
+- "Custom maps" in the main menu, under Load Game, lists the maps in
+  the folder BepInEx\plugins\MapImporter\Maps. Click one to play it.
+- A map can hold walls, a player start, NPCs (all of the game's, with
+  patrols), items, lamps and a sun.
+- NPCs find their way by themselves: the walkable ground is worked out
+  when the map loads.
+- You can't save in a custom map, and your saves are left alone. The
+  quickload key starts the map again and reads its file again, so you
+  can save in the editor and try the change right away. After a death
+  the reload key does the same.
+- "Test map" shows a bit of everything. "Hammer test map" is the same map
+  for Hammer++.
+
+
+REQUIREMENTS
+------------
+- Peripeteia (Steam, PC).
+- BepInEx 6 bleeding edge, build 793, Unity IL2CPP x64 (the version the
+  mod was tested with). The file is
+      BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793+dbc82f0.zip
+  from https://builds.bepinex.dev/projects/bepinex_be
+  BepInEx 5 and the "Unity.Mono" versions do NOT work: the game is IL2CPP.
+
+
+INSTALLATION
+------------
+1. Open the game folder: in Steam, right-click Peripeteia > Manage >
+   Browse local files (the folder with Peripeteia.exe in it).
+2. Extract the BepInEx zip into that folder. Next to Peripeteia.exe there
+   is now a BepInEx folder, a dotnet folder, winhttp.dll and
+   doorstop_config.ini.
+3. Start the game once, wait for the main menu, then quit. The first start
+   takes a few minutes and needs an internet connection: BepInEx downloads
+   Unity's engine libraries once and builds the files mods need from them.
+   After that it works offline. A black console window with BepInEx's log
+   opens together with the game; that is normal.
+4. Extract this mod's zip into the game folder too, so the mod ends up at
+       Peripeteia\BepInEx\plugins\MapImporter\MapImporter.dll
+
+
+SETTING UP TRENCHBROOM
+----------------------
+TrenchBroom is a free level editor: https://trenchbroom.github.io
+The setup is made for version 2026.2.
+
+1. Copy the folder
+       BepInEx\plugins\MapImporter\TrenchBroom\Peripeteia
+   into
+       %APPDATA%\TrenchBroom\games
+   (type that into the address bar of the Explorer; make the folder
+   "games" if there is none). On Linux it's ~/.TrenchBroom/games
+2. Start TrenchBroom, click New map, pick Peripeteia, open the
+   preferences there and set the game path to
+       BepInEx\plugins\MapImporter\Maps
+3. Choose the map format Valve and build. Save the map into that Maps
+   folder, under a name of its own.
+
+Pick a texture in the material browser before you draw a block. A block
+without one is purple and black in the game.
+
+
+SETTING UP HAMMER++
+-------------------
+Hammer++ is a free level editor for Source games:
+https://ficool2.github.io/HammerPlusPlus-Website
+It only runs with a Source game (Half-Life 2, Team Fortress 2, Garry's
+Mod and others). Install it as its own readme says, then follow these
+steps. They are new and not tried yet: please say if one doesn't fit.
+
+1. Copy the folder
+       BepInEx\plugins\MapImporter\Hammer\materials
+   into the folder of that Source game that has gameinfo.txt in it, for
+   example Half-Life 2\hl2 or Team Fortress 2\tf
+2. Start Hammer++, open Tools > Options > Game Configurations, make a
+   copy of the game's configuration there and call it Peripeteia.
+3. In the new configuration, remove the game data files (.fgd) and add
+       BepInEx\plugins\MapImporter\Hammer\peripeteia.fgd
+4. Set the folder for maps (VMF) to
+       BepInEx\plugins\MapImporter\Maps
+   and start Hammer++ again.
+5. Type "peripeteia" into the filter of the texture browser: these are
+   the textures the mod has. The Source game's own are purple and black
+   in Peripeteia.
+
+Just save the map, it doesn't have to be compiled. Terrain
+(displacements) is shown flat for now, and hidden objects are left out.
+Hammer's own tool textures work (nodraw, clip, skybox, trigger...), and
+so do its lamps and its sun (light, light_spot, light_environment).
+
+
+BUILDING
+--------
+- 32 units are one metre. Marie is 64 units high.
+- Entities (in TrenchBroom right-click in a 2D view, in Hammer++ take
+  the entity tool):
+    info_player_start  where she starts
+    npc                pick who in the list "name"; "hostile" 0 makes it
+                       leave her alone, unless its faction hates her
+    patrol             points an NPC walks to: the npc's "target" is the
+                       "targetname" of the first point, that point's
+                       "target" the name of the next one
+    item               pick what in the list "name"
+    light              a lamp; "light" is how far it reaches
+    light_sun          the sun: brightness, colour, direction, height
+  The map itself (worldspawn) has "ambient", light from everywhere.
+- Textures: put PNG or JPG files into a folder in Maps\textures. A PNG
+  with see-through pixels gets holes there (fences, grates).
+  Hammer++ also needs each of them as .vtf and .vmt, in the same size:
+  Maps\textures\mine\wall.png goes with materials\mine\wall.vtf
+- Textures with a special meaning, in "common": clip and sky are solid
+  but unseen, nodraw too.
+- Doors, triggers, ladders and water don't work yet.
+
+
+MAPS FROM BLENDER
+-----------------
+Export the whole map as .glb and put it into the Maps folder. One metre
+in Blender is one metre in the game. Meshes become solid walls. Empties
+say the rest, by their names:
+
+    player                      where she starts
+    npc Basic Rifleman          an NPC that attacks her
+    npc friendly Basic Rifleman one that doesn't
+    patrol                      hung under an NPC: points it walks to
+    item Medkit                 an item
+    light 10                    a lamp that reaches 10 metres
+    sun                         the sun
+
+The names of NPCs and items are those in the editors' lists (the file
+TrenchBroom\Peripeteia\Peripeteia.fgd). An object whose name starts
+with NOCOL can be walked through. Glass is shown solid for now.
+
+
+IF SOMETHING IS WRONG
+---------------------
+BepInEx\LogOutput.log says what: textures that weren't found, names that
+don't exist, broken brushes and in which line of the file.
+
+
+UNINSTALL
+---------
+Delete the folder BepInEx\plugins\MapImporter. Your maps are in it, in
+the folder Maps: keep a copy. Saves aren't touched by the mod.
+
+
+THANKS
+------
+The readers for .glb, .gltf and .fbx come from Shibsol's PeriImporter
+(https://github.com/Shibsol/PeriImporter), used with their permission.
+
+
+CHANGELOG
+---------
+0.1.0 - first test version
+0.1.1 - the picture was black
+0.1.2 - walls glowed so much that their textures hardly showed
+0.1.3 - NPCs and items placed without picking a name were left out
+0.1.4 - the quickload key did not start the map again
+0.1.5 - rain splashed inside closed rooms
+0.1.6 - the smallest drops still splashed inside
+0.2.0 - plays maps made in Hammer and Hammer++ (.vmf), with a setup for it

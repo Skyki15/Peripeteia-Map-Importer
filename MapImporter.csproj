@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>MapImporter</AssemblyName>
+    <RootNamespace>MapImporter</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Game install folder (this project lives in <game>\PeripeteiaMods\MapImporter) -->
+    <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProjectDirectory)\..\..</GameDir>
+    <BepInExDir>$(GameDir)\BepInEx</BepInExDir>
+    <PluginDir Condition="'$(PluginDir)' == ''">$(BepInExDir)\plugins\MapImporter</PluginDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="Models\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="$(BepInExDir)\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInExDir)\core\0Harmony.dll" Private="false" />
+    <!-- All generated game/Unity wrappers (Assembly-CSharp, UnityEngine.*, Il2CppSystem, ...) -->
+    <Reference Include="$(BepInExDir)\interop\*.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- After building, copy the plugin into BepInEx\plugins, with the test maps and the files for TrenchBroom and Hammer.
+       Maps and textures that are already in there are never touched: they may have been edited. -->
+  <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
+    <ItemGroup>
+      <MapFiles Include="Maps\**\*.*" />
+      <NewMapFiles Include="@(MapFiles)" Condition="!Exists('$(PluginDir)\Maps\%(RecursiveDir)%(Filename)%(Extension)')" />
+      <EditorFiles Include="TrenchBroom\**\*.*" />
+      <HammerFiles Include="Hammer\**\*.*" />
+    </ItemGroup>
+    <MakeDir Directories="$(PluginDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDir)" />
+    <Copy SourceFiles="@(NewMapFiles)" DestinationFiles="@(NewMapFiles->'$(PluginDir)\Maps\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(EditorFiles)" DestinationFiles="@(EditorFiles->'$(PluginDir)\TrenchBroom\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(HammerFiles)" DestinationFiles="@(HammerFiles->'$(PluginDir)\Hammer\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
