@@ -74,6 +74,9 @@ internal static class World
             foreach (var s in go.GetComponentsInChildren<SaveSystemComponent>(true)) Object.DestroyImmediate(s);
         }
 
+        Util.Try("The surfaces", () => Surfaces.Note(level.Walls.Concat(level.Parts.SelectMany(p => p.Walls))));
+        Util.Try("The marks in the ground", () => Marks.Note(level.Walls.Concat(level.Parts.SelectMany(p => p.Walls))));
+
         // The arena's baked light would colour her and the NPCs as if they stood in the arena.
         Util.Try("Switching off the arena's baked light", () => LightmapSettings.lightProbes = null);
 
@@ -97,6 +100,7 @@ internal static class World
         if (big is null) Util.Try("The walkable ground", () => Nav.Build(level.Walls.Where(w => (w.Surface & Surface.Solid) != 0).Select(w => w.Mesh).ToList(), level.Bounds));
         var runner = root.AddComponent<Runner>();
         runner.Begin(level);
+        Util.Try("The talks", () => Talks.Read(level));
         Util.Try("Doors, ladders, water and triggers", () => Parts.Build(level, root.transform, runner.Arrive));
 
         Plugin.L.LogInfo($"Map '{entry.Name}': {level.Walls.Count} pieces ({solid} solid), {triangles} triangles, {level.Bounds.size.x:0} x {level.Bounds.size.z:0} m and {level.Bounds.size.y:0} m high, "
@@ -105,7 +109,7 @@ internal static class World
     }
 
     /// <summary>What may be placed in a map as a point, walls aside.</summary>
-    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun", "info_teleport_destination" };
+    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun", "info_teleport_destination", "talk" };
 
     /// <summary>Reads a .map or .vmf file: its walls as meshes, and what is placed in it.</summary>
     private static Level Read(MapEntry entry)
@@ -222,7 +226,7 @@ internal static class World
         }
         if ((w.Surface & Surface.Solid) == 0) return;
         go.AddComponent<MeshCollider>().sharedMesh = w.Mesh;
-        // The game's own part on level walls that answers steps and bullets (its default surface: concrete).
+        // The game's own part on level walls that answers steps and bullets (what it is made of: Surfaces).
         if ((w.Surface & Surface.Seen) != 0) go.AddComponent<FootstepEmitter>();
     }
 }

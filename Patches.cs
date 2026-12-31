@@ -28,8 +28,15 @@ internal static class Patches
                     & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.saveButtonPressed)), nameof(Picked), null);
         bool walk = Patch(h, AccessTools.Method(typeof(PlayerMovement), nameof(PlayerMovement.Update)), nameof(BeforeStep), nameof(AfterStep));
         bool use = Patch(h, AccessTools.Method(typeof(Interaction), nameof(Interaction.Interact)), null, nameof(Used));
+        bool talks = Patch(h, AccessTools.Method(typeof(NPCConversation), nameof(NPCConversation.StartConversation)), nameof(BeforeTalk), nameof(TalkBegun))
+                     & Patch(h, AccessTools.Method(typeof(UIConversationPanel), nameof(UIConversationPanel.Reply)), nameof(BeforeAnswer), nameof(Answered));
+        bool diary = Patch(h, AccessTools.Method(typeof(QuestLog), nameof(QuestLog.addConversationLog)), nameof(BeforeLog), null)
+                     & Patch(h, AccessTools.Method(typeof(QuestLog), nameof(QuestLog.clickDialogItem)), nameof(DiaryOpens), nameof(DiaryOpened));
+        bool peace = Patch(h, AccessTools.Method(typeof(Senses), nameof(Senses.seeTarget)), nameof(MayFight), null);
+        bool surfaces = Patch(h, AccessTools.Method(typeof(FootstepController), nameof(FootstepController.onStart)), null, nameof(SurfacesReady));
+        bool marks = Patch(h, AccessTools.Method(typeof(EffectPoolManager), nameof(EffectPoolManager.next)), null, nameof(EffectPlaced));
         bool death = Patch(h, AccessTools.Method(typeof(DEAD), nameof(DEAD.Update)), nameof(Dead), null);
-        Plugin.L.LogInfo($"Hooks: level={level} menu={menu} saving={save} loading={load} save list={list} death={death} movement={walk} use={use}");
+        Plugin.L.LogInfo($"Hooks: level={level} menu={menu} saving={save} loading={load} save list={list} death={death} movement={walk} use={use} surfaces={surfaces} marks={marks} talks={talks} diary={diary} peace={peace}");
     }
 
     private static bool Patch(Harmony h, MethodBase method, string prefix, string postfix)
@@ -51,6 +58,19 @@ internal static class Patches
     {
         try { Session.Loaded(scene, mode); }
         catch (Exception e) { Plugin.L.LogError($"Loading the map failed: {e}"); }
+    }
+
+    private static void SurfacesReady(FootstepController __instance)
+    {
+        try { Surfaces.Ready(__instance); }
+        catch (Exception e) { Util.Warn("surfaces", e); }
+    }
+
+    private static void EffectPlaced(EffectPoolManager __instance)
+    {
+        if (Session.Playing is null) return;
+        try { Marks.Placed(__instance); }
+        catch (Exception e) { Util.Warn("marks", e); }
     }
 
     private static void MenuTick(MainMenu __instance)
@@ -79,6 +99,61 @@ internal static class Patches
         if (Session.Playing is null || !Parts.Any) return;
         try { Parts.Used(__instance); }
         catch (Exception e) { Util.Warn("use", e); }
+    }
+
+    private static bool MayFight(Senses __instance, UnityEngine.Transform __1)
+    {
+        try { return Talks.MayFight(__instance, __1); }
+        catch (Exception e) { Util.Warn("peace", e); }
+        return true;
+    }
+
+    private static void BeforeTalk(NPCConversation __instance)
+    {
+        if (!Talks.Any) return;
+        try { Talks.Before(__instance); }
+        catch (Exception e) { Util.Warn("talk", e); }
+    }
+
+    private static void TalkBegun(NPCConversation __instance)
+    {
+        if (!Talks.Any) return;
+        try { Talks.Begun(__instance); }
+        catch (Exception e) { Util.Warn("talk", e); }
+    }
+
+    /// <summary>Which answer it is has to be seen before the game goes on to the next line.</summary>
+    private static void BeforeAnswer(UIConversationPanel __instance, int __0, out TalkAnswer __state)
+    {
+        __state = null;
+        if (!Talks.Any) return;
+        try { __state = Talks.Chosen(__instance, __0); }
+        catch (Exception e) { Util.Warn("answer", e); }
+    }
+
+    private static void Answered(TalkAnswer __state)
+    {
+        if (__state is null) return;
+        try { Talks.Answered(__state); }
+        catch (Exception e) { Util.Warn("answer", e); }
+    }
+
+    private static void BeforeLog(ref UnityEngine.Vector2Int __1)
+    {
+        if (!Talks.Any) return;
+        try { __1.m_Y = Talks.Logged(__1.m_Y); }
+        catch (Exception e) { Util.Warn("diary", e); }
+    }
+
+    private static void DiaryOpens() => Diary(true);
+
+    private static void DiaryOpened() => Diary(false);
+
+    private static void Diary(bool open)
+    {
+        if (!Talks.Any) return;
+        try { Talks.Diary(open); }
+        catch (Exception e) { Util.Warn("diary", e); }
     }
 
     private static bool Save(string __1)

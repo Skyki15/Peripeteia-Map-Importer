@@ -250,6 +250,7 @@ internal static class Saves
         if (Util.Alive(pm)) { var at = pm.transform.position; k.At = new[] { at.x, at.y, at.z }; }
         Parts.Keep(k);
         Things.Keep(k, Parts.Level);
+        Talks.Keep(k);
         System.IO.File.WriteAllText(dir + File, k.Write());
         int Of(Fate f) => k.Things.Values.Count(t => t.Fate == f);
         Plugin.L.LogInfo($"Saved '{name}' of the map '{Session.Playing.Name}': {k.Parts.Count} doors, buttons and triggers, {Of(Fate.Saved)} NPCs and items ({Of(Fate.Gone)} gone, {Of(Fate.Again)} the game can't save).");

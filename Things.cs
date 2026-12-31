@@ -75,6 +75,8 @@ internal static class Things
         foreach (var (t, go) in Placed)
         {
             if (!Util.Alive(go)) { save.Things[names[t]] = (Fate.Gone, 0); continue; }
+            var ec = t.Is("npc") ? go.GetComponentInChildren<EnemyController>(true) : null;
+            if (Util.Alive(ec) && ec.squadHatesPlayer && !Hostile(t)) save.Angry.Add(names[t]);
             var s = go.GetComponent<SaveSystemComponent>();
             save.Things[names[t]] = Util.Alive(s) ? (Fate.Saved, s.instanceID) : (Fate.Again, 0);
         }
@@ -113,7 +115,8 @@ internal static class Things
                 walkers++;
                 if (ec.NodeNumber >= ec.PatrolNodes.Length) ec.NodeNumber = 0;
             });
-            if (t.On("hostile", true)) hostile.Add(ec);
+            if (Hostile(t) || save.Angry.Contains(name)) hostile.Add(ec);
+            else if (go.GetComponentInChildren<HealthScript>(true) is not { dead: true }) Util.Try("An NPC's talk", () => Talks.Give(t, ec));
         }
         Plugin.L.LogInfo($"NPCs and items from the save: {back} are back, {missing} missing, {walkers} with a patrol, {hostile.Count} hostile, {again.Count} placed again.");
         if (again.Count > 0)
@@ -151,6 +154,9 @@ internal static class Things
     /// <summary>NPCs and items with a name come when a button or trigger calls that name, all others are there from the start.</summary>
     public static List<Thing> AtOnce(Level level) => level.Things.Where(t => t.Text("targetname").Length == 0).ToList();
 
+    /// <summary>Does the map have it attack her? One that talks doesn't, whatever else is set: the editors write "hostile" by themselves.</summary>
+    private static bool Hostile(Thing npc) => npc.On("hostile", true) && !Talks.Wants(npc);
+
     /// <summary>Places the NPCs among these things. The hostile ones are handed back: they turn on her once they have started.</summary>
     public static List<EnemyController> PutNpcs(Level level, List<Thing> things, Transform root)
     {
@@ -180,9 +186,10 @@ internal static class Things
                 Placed.Add((t, go));
                 // Set before it starts: without points of its own the game makes the place it stands on its only one.
                 if (Util.Alive(ec) && Walk(level, t, ec, root)) walkers++;
+                Util.Try("An NPC's talk", () => Talks.Give(t, ec));
                 if (!go.activeSelf) go.SetActive(true);
                 put++;
-                if (t.On("hostile", true) && Util.Alive(ec)) hostile.Add(ec);
+                if (Hostile(t) && Util.Alive(ec)) hostile.Add(ec);
             }
             catch (Exception e) { Util.Warn("npc " + name, e); }
         }

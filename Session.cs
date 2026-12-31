@@ -41,6 +41,9 @@ internal static class Session
             Nav.Clear();
             Parts.Clear();
             Things.Placed.Clear();
+            Surfaces.Clear();
+            Marks.Clear();
+            Talks.Clear();
             Sounds.Clear();
             Made.Clear();
         });

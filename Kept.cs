@@ -38,6 +38,10 @@ internal sealed class Kept
     public float[] At;
     public readonly Dictionary<string, PartKept> Parts = new();
     public readonly Dictionary<string, (Fate Fate, int Id)> Things = new();
+    /// <summary>NPCs that weren't hostile in the map, but have turned on her since.</summary>
+    public readonly HashSet<string> Angry = new();
+    /// <summary>The talks she has heard, by their names.</summary>
+    public readonly HashSet<string> Heard = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A name for everything in the map, from what it is and where. Two of the same in the same place get a number, in
@@ -72,6 +76,8 @@ internal sealed class Kept
             lines.Add(string.Join('\t', "part", name, Yes(p.Open), Yes(p.Locked), Yes(p.Closing), Yes(p.Done), Yes(p.Inside), Text(p.Fire), Text(p.Next)));
         foreach (var (name, (fate, id)) in Things)
             lines.Add(string.Join('\t', "thing", name, fate, id.ToString(CultureInfo.InvariantCulture)));
+        foreach (var name in Angry) lines.Add("angry\t" + name);
+        foreach (var name in Heard) lines.Add("heard\t" + name);
         return string.Join('\n', lines) + "\n";
     }
 
@@ -90,6 +96,8 @@ internal sealed class Kept
                 if (p[0] == "at") k.At = new[] { F(1), F(2), F(3) };
                 else if (p[0] == "part")
                     k.Parts[p[1]] = new PartKept { Open = p[2] == "1", Locked = p[3] == "1", Closing = p[4] == "1", Done = p[5] == "1", Inside = p[6] == "1", Fire = F(7), Next = F(8) };
+                else if (p[0] == "angry") k.Angry.Add(p[1]);
+                else if (p[0] == "heard") k.Heard.Add(p[1]);
                 else if (p[0] == "thing" && Enum.TryParse(p[2], out Fate fate)) k.Things[p[1]] = (fate, int.Parse(p[3], CultureInfo.InvariantCulture));
             }
             catch (Exception e) when (e is FormatException or IndexOutOfRangeException or OverflowException) { }

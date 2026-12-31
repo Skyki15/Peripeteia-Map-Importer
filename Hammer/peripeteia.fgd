@@ -184,7 +184,34 @@
     ]
     angles(angle) : "Direction it looks in" : "0 0 0"
     target(target_destination) : "First patrol point (empty: stands still)"
-    targetname(target_source) : "Name. With one it only comes when a button or trigger calls it"
+    targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
+    talk(target_destination) : "Name of the talk it begins with. It is peaceful then, and left alone"
+    title(string) : "What it's called while it talks (empty: its own name)"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(200 120 255) = talk : "One thing an NPC says, and what she can answer. The npc's talk is the targetname of the first one, place it anywhere"
+[
+    targetname(target_source) : "Name of this line"
+    text(string) : "What the NPC says"
+    answer1(string) : "Answer 1"
+    target1(target_destination) : "Answer 1 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs1(target_destination) : "Answer 1 only shows up once she has heard this talk (empty: always)"
+    answer2(string) : "Answer 2"
+    target2(target_destination) : "Answer 2 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs2(target_destination) : "Answer 2 only shows up once she has heard this talk (empty: always)"
+    answer3(string) : "Answer 3"
+    target3(target_destination) : "Answer 3 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs3(target_destination) : "Answer 3 only shows up once she has heard this talk (empty: always)"
+    answer4(string) : "Answer 4"
+    target4(target_destination) : "Answer 4 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs4(target_destination) : "Answer 4 only shows up once she has heard this talk (empty: always)"
+    answer5(string) : "Answer 5"
+    target5(target_destination) : "Answer 5 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs5(target_destination) : "Answer 5 only shows up once she has heard this talk (empty: always)"
+    answer6(string) : "Answer 6"
+    target6(target_destination) : "Answer 6 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
+    needs6(target_destination) : "Answer 6 only shows up once she has heard this talk (empty: always)"
+    target(target_destination) : "Sets off as it's said: doors open, NPCs and items come. Without answers also: the line that follows"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 160 0) = patrol : "A point an NPC walks to. The NPC's target is the targetname of the first point, each point's target is the targetname of the next one"
@@ -526,7 +553,7 @@
         "Yugoslav M53" : "Yugoslav M53"
     ]
     angles(angle) : "Direction" : "0 0 0"
-    targetname(target_source) : "Name. With one it only comes when a button or trigger calls it"
+    targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 255 128) sphere(light) = light : "A lamp"

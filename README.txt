@@ -1,4 +1,4 @@
-Map Importer 0.6.4 (Peripeteia)
+Map Importer 0.8.0 (Peripeteia)
 ===============================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -11,7 +11,7 @@ This is a test version.
   the folder BepInEx\plugins\MapImporter\Maps. Click one to play it.
 - A map can hold walls, a player start, NPCs (all of the game's, with
   patrols), items, lamps, a sun, doors, buttons, ladders, water to swim
-  in and triggers.
+  in, triggers, and NPCs to talk to.
 - NPCs find their way by themselves: the walkable ground is worked out
   when the map loads.
 - You can save in a custom map, see SAVING below. Your saves of the
@@ -134,7 +134,10 @@ BUILDING
   the entity tool):
     info_player_start  where she starts
     npc                pick who in the list "name"; "hostile" 0 makes it
-                       leave her alone, unless its faction hates her
+                       leave her alone, unless its faction hates her;
+                       "talk" makes it talk, see TALKING TO NPCS. NPCs of
+                       different factions may fight each other, as in the
+                       game: a Basic Rifleman shoots civilians
     patrol             points an NPC walks to: the npc's "target" is the
                        "targetname" of the first point, that point's
                        "target" the name of the next one
@@ -147,14 +150,27 @@ BUILDING
   with see-through pixels gets holes there (fences, grates).
   Hammer++ also needs each of them as .vtf and .vmt, in the same size:
   Maps\textures\mine\wall.png goes with materials\mine\wall.vtf
+- What a wall is made of decides its bullet holes and how steps sound.
+  Put the texture into a folder of that name, for example
+  Maps\textures\wood\planks.png, or have the word in its own name, like
+  old_wood.png. The game knows
+    concrete, metal, wood, carpet, wet, tile, dirt, gravel, grass, glass,
+    paper, flesh, sofa
+  and everything else counts as concrete. Steps leave marks in dirt, in
+  gravel they sound the same without any. In Blender it's the name of the
+  material.
 - Textures with a special meaning, in "common": clip and sky are solid
   but unseen, nodraw too.
 
 
 DOORS, LADDERS, WATER, TRIGGERS
 -------------------------------
-These are made of blocks. Draw the block, right-click it and choose
-Create Brush Entity (in Hammer++: Ctrl+T), then pick what it is:
+These are made of blocks. Draw the block, click it so that it's selected,
+right-click it and choose Create Brush Entity. A door is under Func >
+door_rotating there. (In Hammer++: Ctrl+T, then pick the class.) If Func
+isn't in that menu, TrenchBroom still has the setup of an older version:
+copy the TrenchBroom folder again, see SETTING UP TRENCHBROOM, and start
+TrenchBroom anew. These are all of them:
 
     func_door_rotating  a door that swings open
     func_door           a door that slides to a side, up or down
@@ -180,6 +196,38 @@ Create Brush Entity (in Hammer++: Ctrl+T), then pick what it is:
 - Triggers aren't seen in the game, whatever texture they have.
 - NPCs neither climb nor swim.
 - Maps from Blender can't have these yet.
+
+
+TALKING TO NPCS
+---------------
+Everything an NPC says is an entity of its own, called "talk". Place them
+anywhere, for example in a row beside the NPC. Each has
+
+    targetname          its name
+    text                what the NPC says; \n starts a new line
+    answer1 to answer6  what she can answer
+    target1 to target6  where that answer leads: the name of the next
+                        talk. Empty: the conversation is over
+    needs1 to needs6    the name of a talk she must have heard before
+                        that answer shows up. Empty: it always does
+    target              without answers: the talk that comes next
+
+Then write the name of the first one into "talk" of the npc. "title" is
+what it's called while it talks. Such an NPC attacks nobody, whatever
+"hostile" says, and other NPCs leave it alone, until she attacks it.
+
+- The use key starts the conversation, in the game's own window.
+- An answer can lead back to an earlier talk.
+- A talk without answers shows (Continue), or (Leave) if none follows.
+- What she has heard is remembered in saves. If none of the answers of a
+  talk can be shown yet, she can only (Leave).
+- A talk can also set something off, like a trigger: write the name of a
+  door, an NPC or an item into "target", and it happens as the NPC says
+  it, or into target1 to target6, and it happens with that answer. The
+  conversation is over then, unless a talk has that name too.
+- In TrenchBroom, arrows show what leads where.
+- For now a conversation always begins with the same talk.
+- Maps from Blender can't have this yet.
 
 
 MAPS FROM BLENDER
@@ -258,3 +306,9 @@ CHANGELOG
 0.6.2 - she lost her things on the way to another map
 0.6.3 - in a custom map Load Game lists all saves, not only its own
 0.6.4 - Save Game does too, the others in grey
+0.6.5 - bullet holes and steps fit the texture, no longer all concrete
+0.7.0 - NPCs to talk to, with answers to pick
+0.7.1 - NPCs that talk stay out of fights: a guard shot a civilian
+0.7.2 - marks of bullets and steps in dirt have its colour, not orange
+0.7.3 - they were greyish
+0.8.0 - answers that only show up once she has heard a certain talk

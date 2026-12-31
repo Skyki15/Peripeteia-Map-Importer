@@ -70,9 +70,9 @@ internal static class Parts
         _level = level;
         _all = level.Parts;
         _arrive = arrive;
-        if (!Any) return;
         _names = Kept.Names(_all, p => (p.Thing.Class, p.Thing.At.x, p.Thing.At.y, p.Thing.At.z));
         if (Saves.Kept is { } save) Back(save);
+        if (!Any) return;
         foreach (var p in _all)
             Util.Try($"{p.Thing.Class} at {p.Thing.Where}", () =>
             {
@@ -125,7 +125,7 @@ internal static class Parts
             p.FireAt = k.Fire < 0f ? -1f : now + k.Fire;
             p.Next = now + k.Next;
         }
-        // NPCs and items that a trigger has called don't come a second time.
+        // NPCs and items that a trigger or a talk has called don't come a second time.
         foreach (var (t, name) in Things.Names(_level))
             if (t.Text("targetname").Length > 0 && save.Things.ContainsKey(name)) Came.Add(t);
         Plugin.L.LogInfo($"From the save: {back} of {_all.Count} doors, buttons and triggers, {Came.Count} NPCs and items already called.");
@@ -220,7 +220,7 @@ internal static class Parts
         p.Door = d;
         p.WasOpen = open && p.Was is not { Closing: true }; // if it was about to shut by itself, it still is
         Usable(go, "Door");
-        go.AddComponent<FootstepEmitter>();
+        go.AddComponent<FootstepEmitter>().assignedSound = Surfaces.Of(p.Walls);
     }
 
     private static void Button(Part p, Transform root)
@@ -339,6 +339,9 @@ internal static class Parts
     }
 
     private static bool Named(Thing t, string name) => string.Equals(t.Text("targetname"), name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What a talk sets off. Like a trigger, it only opens doors.</summary>
+    public static void SetOff(string target) => Fire(target, false);
 
     /// <summary>Opens the doors of this name and brings in the NPCs and items of this name. A button also closes doors again.</summary>
     private static void Fire(string target, bool button)
