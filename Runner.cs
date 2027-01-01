@@ -32,6 +32,7 @@ public class Runner : MonoBehaviour
         _level = level;
         Util.Try("The player start", () =>
         {
+            Physics.SyncTransforms();
             (_start, _yaw) = Things.Start(level);
             // The game puts her where she was when it loads the save, but until then there should be a floor under her.
             _first = Saves.Kept?.At is { } at ? new Vector3(at[0], at[1], at[2]) : _start;
@@ -39,12 +40,15 @@ public class Runner : MonoBehaviour
         });
     }
 
-    /// <summary>A button or trigger has called these NPCs and items.</summary>
+    /// <summary>A button or trigger has called these NPCs, items, notes and furniture.</summary>
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     internal void Arrive(List<Thing> things)
     {
+        Util.Try("Placing furniture", () => Furniture.Put(_level, things, transform));
+        Util.Try("Placing notes", () => Papers.Put(_level, things, transform));
         Util.Try("Placing items", () => Things.PutItems(_level, things));
         Util.Try("Placing NPCs", () => PutNpcs(things));
+        Util.Try("Filling containers", Boxes.Stock);
     }
 
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
@@ -95,6 +99,14 @@ public class Runner : MonoBehaviour
         if (Saves.Resume is null) FromStart(); else FromSave();
 
         if (_runs && Parts.Any) Parts.Tick(_player);
+        if (_runs) Music.Tick(_player);
+        if (_runs) Things.Tick();
+        if (_runs) Squads.Tick();
+        if (_runs) Notes.Tick();
+        if (_runs) Boxes.Tick();
+        if (_runs) Hacks.Tick();
+        if (_runs) Panes.Tick();
+        if (_runs) Journal.Tick();
 
         if (_frame is 60 or 600) Util.Try("Looking at the picture", () => Plugin.L.LogInfo($"The picture: {Lights.Report()}."));
 
@@ -137,13 +149,17 @@ public class Runner : MonoBehaviour
             }
         }
         else if (_frame == 10) Util.Try("The rain", Rain.Check);
+        else if (_frame == 12) Util.Try("Placing furniture", () => Furniture.Put(_level, Things.AtOnce(_level), transform)); // before the items, which may lie on it
         else if (_frame == 15) Util.Try("Placing items", () => Things.PutItems(_level, Things.AtOnce(_level)));
         else if (_frame == 20) Util.Try("Placing NPCs", () => PutNpcs(Things.AtOnce(_level)));
+        else if (_frame == 25) Util.Try("Filling containers", Boxes.Stock);
+        else if (_frame == 30) Util.Try("Placing notes", () => Papers.Put(_level, Things.AtOnce(_level), transform)); // the furniture they may lie on stands by now
         else if (_frame == 40)
         {
             if (Carry.Busy) _frame--; // nothing is saved before she has everything back
             else
             {
+                if (!_brought) Util.Try("Her money", () => Boxes.Money(_level));
                 Util.Try("Switching on saving", Saves.Allow);
                 if (_brought) Util.Try("Saving at the start", Saves.Auto);
             }
@@ -168,6 +184,9 @@ public class Runner : MonoBehaviour
             {
                 Util.Try("The rain", Rain.Check);
                 Util.Try("The NPCs' walks", () => Turn(Things.Restore(_level, transform)));
+                Util.Try("Filling new containers", Boxes.Stock);
+                Util.Try("The journal", Journal.Restore);
+                Util.Try("Her notes", Notes.Restore);
                 var at = Util.Alive(_player) ? _player.position : default;
                 Plugin.L.LogInfo($"'{Saves.Resume}' loaded, she stands at {at.x:0.#} {at.y:0.#} {at.z:0.#}.");
                 _runs = true;

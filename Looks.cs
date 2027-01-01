@@ -18,12 +18,15 @@ internal sealed class Looks
     private readonly Func<string, string> _file;
     private readonly Dictionary<string, Texture2D> _textures = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Material> _materials = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _glass = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seeThrough = new(StringComparer.OrdinalIgnoreCase);
     private readonly Texture2D _flat, _mask;
     private readonly Material _solid, _holes;
     private Material _clear;
     private bool _lookedForClear;
     public readonly SortedSet<string> Missing = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Pictures saved as if they could be see-through, without being it anywhere.</summary>
+    public readonly SortedSet<string> Whole = new(StringComparer.OrdinalIgnoreCase);
 
     public Looks(Func<string, string> file)
     {
@@ -89,7 +92,10 @@ internal sealed class Looks
     {
         if (_materials.TryGetValue(name, out var have)) return have;
         var t = Texture(name);
-        var m = Make(name, t, _seeThrough.Contains(name), Color.white, 0.5f);
+        if (IsGlass(name)) return _materials[name] = Glass(name);
+        bool holes = _seeThrough.Contains(name) && Pierced(t, 0.5f);
+        if (!holes && _seeThrough.Contains(name)) Whole.Add(name);
+        var m = Make(name, t, holes, Color.white, 0.5f);
         _materials[name] = m;
         return m;
     }
@@ -100,26 +106,71 @@ internal sealed class Looks
     /// </summary>
     public Material Water(string name, float cover)
     {
+        string key = $"water {cover:0.00} {name}";
+        if (_materials.TryGetValue(key, out var have)) return have;
+        return _materials[key] = Clear(key, Texture(name), Color.white, cover, 0.75f);
+    }
+
+    /// <summary>Is this texture one of glass: called so, and see-through without being a hole?</summary>
+    public bool IsGlass(string name)
+    {
+        if (_glass.TryGetValue(name, out bool is_)) return is_;
+        var t = Mesher.Kind(name) == Surface.Both && Stuff.Of(name) == Stuff.Glass ? Texture(name) : null;
+        return _glass[name] = t is not null && _seeThrough.Contains(name) && Faint(t);
+    }
+
+    /// <summary>Does a picture say itself how see-through it is?</summary>
+    public static bool Faint(Texture2D picture) => PaneShape.Faint(Small(picture).Select(c => c.a).ToArray());
+
+    /// <summary>
+    /// Has a picture holes in it? Most programs save a PNG as if it could, and the game's materials for holes are more
+    /// work for the graphics card, and some of them take no bullet holes.
+    /// </summary>
+    public static bool Pierced(Texture2D picture, float cutoff)
+    {
+        var px = Small(picture, 512);
+        var alphas = new byte[px.Length];
+        for (int i = 0; i < alphas.Length; i++) alphas[i] = px[i].a;
+        return PaneShape.Pierced(alphas, px.Length < picture.width * picture.height, cutoff);
+    }
+
+    /// <summary>A material for a window: as see-through as its picture says, or mostly if that is solid.</summary>
+    public Material Glass(string name)
+    {
+        string key = "glass " + name;
+        if (_materials.TryGetValue(key, out var have)) return have;
+        var t = Texture(name);
+        return _materials[key] = Glass(key, t, Color.white, _seeThrough.Contains(name) ? 1f : 0.25f);
+    }
+
+    public Material Glass(string name, Texture2D picture, Color tint, float cover) => Clear(name, picture, tint, cover, 0.95f);
+
+    /// <summary>Something see-through and smooth, which hides <paramref name="cover"/> of what's behind it (0 to 1).</summary>
+    private Material Clear(string name, Texture2D picture, Color tint, float cover, float smooth)
+    {
         if (!_lookedForClear)
         {
             _lookedForClear = true;
             _clear = Template(Kind.Clear);
         }
-        string key = $"water {cover:0.00} {name}";
-        if (_materials.TryGetValue(key, out var have)) return have;
         bool clear = Util.Alive(_clear);
-        var m = Make(key, Texture(name), false, new Color(1f, 1f, 1f, clear ? Mathf.Clamp(cover, 0.05f, 1f) : 1f), 0.5f, clear ? _clear : null);
-        if (Util.Alive(m))
-        {
-            void Num(string slot, float v) { if (m.HasProperty(slot)) m.SetFloat(slot, v); }
-            Num("_SmoothnessRemapMin", 0.75f); // the plain mask says "none at all": this is what it stands for here
-            Num("_SmoothnessRemapMax", 0.75f);
-            Num("_Smoothness", 0.75f);
-            Num("_CullMode", 2f); // its underside is a side of its own
-            Num("_CullModeForward", 2f);
-        }
-        _materials[key] = m;
+        var m = Make(name, picture, false, new Color(tint.r, tint.g, tint.b, clear ? Mathf.Clamp(cover, 0.05f, 1f) : 1f), 0.5f, clear ? _clear : null);
+        if (!Util.Alive(m)) return m;
+        void Num(string slot, float v) { if (m.HasProperty(slot)) m.SetFloat(slot, v); }
+        Num("_SmoothnessRemapMin", smooth); // the plain mask says "none at all": this is what it stands for here
+        Num("_SmoothnessRemapMax", smooth);
+        Num("_Smoothness", smooth);
+        Num("_CullMode", 2f); // its other side is a side of its own
+        Num("_CullModeForward", 2f);
         return m;
+    }
+
+    /// <summary>One of a picture's smaller copies: it says the same as millions of pixels.</summary>
+    public static Color32[] Small(Texture2D picture, int size = 64)
+    {
+        int small = 0;
+        while (small < picture.mipmapCount - 1 && Math.Max(picture.width, picture.height) >> small > size) small++;
+        return picture.GetPixels32(small);
     }
 
     /// <summary>A material with this picture (none: just the colour). With holes, pixels fainter than the cutoff are left out.</summary>
@@ -212,6 +263,7 @@ internal sealed class Looks
                 if (m.HasProperty("_MaterialID") && Math.Abs(m.GetFloat("_MaterialID") - 1f) > 0.01f) continue;
                 int score = (kw.Contains("_MASKMAP") ? 20 : 0) + (normal ? 20 : 0) + (tangent ? 10 : 0)
                             + (kw.Contains("_ALPHATEST_ON") == holes ? 25 : -2)
+                            + (!clear && kw.Contains("_DISABLE_DECALS") ? -4 : 0) // no bullet holes on it
                             + (kw.Contains("_DOUBLESIDED_ON") ? -1 : 3) + (kw.Contains("_EMISSIVE_COLOR_MAP") ? -1 : 3);
                 if (score <= 0 || score < bestScore) continue;
                 string name = m.name ?? "";
@@ -223,8 +275,8 @@ internal sealed class Looks
             }
             catch { }
         }
-        if (best is null) Plugin.L.LogWarning(clear ? "No see-through material of the game's to copy is loaded: water won't be see-through." : "No HDRP/Lit material of the game's to copy is loaded: the map's walls stay unseen.");
-        else Plugin.L.LogInfo($"Map materials{(holes ? " with holes" : clear ? " for water" : "")} are copies of the game's '{bestName}' ({bestFeatures}).");
+        if (best is null) Plugin.L.LogWarning(clear ? "No see-through material of the game's to copy is loaded: water and glass won't be see-through." : "No HDRP/Lit material of the game's to copy is loaded: the map's walls stay unseen.");
+        else Plugin.L.LogInfo($"Map materials{(holes ? " with holes" : clear ? " for water and glass" : "")} are copies of the game's '{bestName}' ({bestFeatures}).");
         return best;
     }
 

@@ -120,26 +120,61 @@ internal sealed class Area
         return gap < float.MaxValue;
     }
 
+    /// <summary>
+    /// The highest place to stand between two heights, for somebody of this width: under their middle or anywhere under
+    /// the edge of their feet.
+    /// </summary>
+    public bool Floor(float x, float z, float radius, float least, float most, out float top)
+    {
+        top = float.MinValue;
+        foreach (var (px, pz) in Around(x, z, radius))
+            foreach (var b in _bodies)
+                if (Between(b, px, pz, out _, out float high) && high >= least && high <= most) top = Math.Max(top, high);
+        return top > float.MinValue;
+    }
+
+    /// <summary>The lowest underside above a height, for somebody of this width.</summary>
+    public bool Roof(float x, float z, float radius, float least, out float under)
+    {
+        under = float.MaxValue;
+        foreach (var (px, pz) in Around(x, z, radius))
+            foreach (var b in _bodies)
+                if (Between(b, px, pz, out float low, out _) && low >= least) under = Math.Min(under, low);
+        return under < float.MaxValue;
+    }
+
+    /// <summary>Somebody's middle, and eight places around it.</summary>
+    private static IEnumerable<(float, float)> Around(float x, float z, float radius)
+    {
+        yield return (x, z);
+        for (int i = 0; i < 8; i++)
+            yield return (x + radius * 0.9f * (float)Math.Cos(i * Math.PI / 4), z + radius * 0.9f * (float)Math.Sin(i * Math.PI / 4));
+    }
+
+    /// <summary>Where a brush begins and ends above a point.</summary>
+    private static bool Between(Body b, float x, float z, out float low, out float high)
+    {
+        low = float.MinValue;
+        high = float.MaxValue;
+        foreach (var p in b.Planes)
+        {
+            float side = p[0] * x + p[2] * z - p[3];
+            if (Math.Abs(p[1]) < 1e-4f)
+            {
+                if (side > 0) return false;
+            }
+            else if (p[1] > 0) high = Math.Min(high, -side / p[1]);
+            else low = Math.Max(low, -side / p[1]);
+        }
+        return low < high;
+    }
+
     /// <summary>The top of it above or below a point, if somebody from the feet to the head there is in it or right above it.</summary>
     public bool Surface(float x, float feet, float head, float z, out float top)
     {
         top = float.MinValue;
         foreach (var b in _bodies)
-        {
-            float low = float.MinValue, high = float.MaxValue;
-            bool there = true;
-            foreach (var p in b.Planes)
-            {
-                float side = p[0] * x + p[2] * z - p[3];
-                if (Math.Abs(p[1]) < 1e-4f)
-                {
-                    if (side > 0) { there = false; break; }
-                }
-                else if (p[1] > 0) high = Math.Min(high, -side / p[1]);
-                else low = Math.Max(low, -side / p[1]);
-            }
-            if (there && low < high && feet < high + 1f && head > low) top = Math.Max(top, high);
-        }
+            if (Between(b, x, z, out float low, out float high) && feet < high + 1f && head > low) top = Math.Max(top, high);
         return top > float.MinValue;
     }
 }

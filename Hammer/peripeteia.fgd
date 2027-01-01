@@ -5,6 +5,14 @@
 @SolidClass = worldspawn : "The map itself"
 [
     ambient(string) : "Light from everywhere, 0 to 100 (empty: 12, or 60 in a map without lights)"
+    song(string) : "Music for the whole map: file name of a song, OGG, MP3 or WAV, in Maps/music"
+    song_volume(string) : "Its volume in percent (empty: 100)"
+    rain(choices) : "Rain" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No"
+    ]
+    money(string) : "Money she starts with (empty: none). Coming from another map, she has her own"
     sky(string) : "Sky: name of a panorama picture (PNG or JPG) next to the map. Empty: the game's red sky"
     sky_turn(string) : "Turns the sky to the right, in degrees"
     sky_light(string) : "Brightness of the sky in percent (empty: 100)"
@@ -28,7 +36,25 @@
 @SolidClass = func_door_rotating : "A door that swings open. The use key opens it, NPCs do too"
 [
     targetname(target_source) : "Name, for buttons and triggers"
-    locked(choices) : "Locked: only a button or trigger opens it" : "0" =
+    key(choices) : "Needs this item (the name of any other item works too)" : "0" =
+    [
+        "0" : "No key"
+        "Armory Key" : "Armory Key"
+        "Boiler Room Key" : "Boiler Room Key"
+        "ClassroomKey" : "Classroom Key"
+        "elevatoraccesskey" : "Elevator Access Key"
+        "Grainery Key" : "Granary Keycard"
+        "Janitor Key" : "Janitor Key"
+        "underseakeycard" : "Keycard for the Colony Sim."
+        "Pedway Key" : "Keycard for the Pedway"
+        "RAILCARD" : "Keycard for the Rail Line Computer in Domkulturigrad"
+        "RAILCARD TOMASZ" : "Keycard for the Rail Line Computer in The Factory"
+        "Keycard" : "Keycard for the reactor plant elevators"
+        "Principal's Key" : "Principal's Key"
+        "Psychologist's Key" : "Psychologist's Key"
+        "School Key" : "School Keycard"
+    ]
+    locked(choices) : "Locked without a key: only a button or trigger opens it" : "0" =
     [
         "0" : "No"
         "1" : "Yes"
@@ -39,6 +65,7 @@
         "1" : "Yes"
     ]
     wait(string) : "Closes by itself after so many seconds (empty: stays open)"
+    sound(string) : "Its sound: file name, OGG, MP3 or WAV, in Maps/sounds, or a game sound (empty: a creaking door)"
     hinge(choices) : "The end it hangs at" : "0" =
     [
         "0" : "One"
@@ -51,7 +78,25 @@
 @SolidClass = func_door : "A door that slides open. The use key opens it, NPCs do too"
 [
     targetname(target_source) : "Name, for buttons and triggers"
-    locked(choices) : "Locked: only a button or trigger opens it" : "0" =
+    key(choices) : "Needs this item (the name of any other item works too)" : "0" =
+    [
+        "0" : "No key"
+        "Armory Key" : "Armory Key"
+        "Boiler Room Key" : "Boiler Room Key"
+        "ClassroomKey" : "Classroom Key"
+        "elevatoraccesskey" : "Elevator Access Key"
+        "Grainery Key" : "Granary Keycard"
+        "Janitor Key" : "Janitor Key"
+        "underseakeycard" : "Keycard for the Colony Sim."
+        "Pedway Key" : "Keycard for the Pedway"
+        "RAILCARD" : "Keycard for the Rail Line Computer in Domkulturigrad"
+        "RAILCARD TOMASZ" : "Keycard for the Rail Line Computer in The Factory"
+        "Keycard" : "Keycard for the reactor plant elevators"
+        "Principal's Key" : "Principal's Key"
+        "Psychologist's Key" : "Psychologist's Key"
+        "School Key" : "School Keycard"
+    ]
+    locked(choices) : "Locked without a key: only a button or trigger opens it" : "0" =
     [
         "0" : "No"
         "1" : "Yes"
@@ -62,6 +107,7 @@
         "1" : "Yes"
     ]
     wait(string) : "Closes by itself after so many seconds (empty: stays open)"
+    sound(string) : "Its sound: file name, OGG, MP3 or WAV, in Maps/sounds, or a game sound (empty: a creaking door)"
     direction(choices) : "Slides" : "0" =
     [
         "0" : "To one side"
@@ -73,13 +119,63 @@
     speed(integer) : "Map units a second" : 64
 ]
 
-@SolidClass = func_button : "A button for the use key"
+@SolidClass = func_lift : "A lift. A button, trigger or talk with its name sends it off. Draw it where it stands at the start"
 [
-    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    targetname(target_source) : "Name, for buttons and triggers"
+    distance(string) : "How high it goes, in map units, below 0: down. Several floors: 128; 256; 384" : "128"
+    speed(integer) : "Map units a second" : 64
+    wait(string) : "Goes back by itself after so many seconds (empty: it stays)"
+]
+
+@SolidClass = func_button : "A button for the use key. For a lift, it calls the lift to where the button is"
+[
+    target(target_destination) : "Name of what it sets off: doors, lifts, lamps, NPCs, items, furniture, music, sounds, journal"
+    key(choices) : "Needs this item (the name of any other item works too)" : "0" =
+    [
+        "0" : "No key"
+        "Armory Key" : "Armory Key"
+        "Boiler Room Key" : "Boiler Room Key"
+        "ClassroomKey" : "Classroom Key"
+        "elevatoraccesskey" : "Elevator Access Key"
+        "Grainery Key" : "Granary Keycard"
+        "Janitor Key" : "Janitor Key"
+        "underseakeycard" : "Keycard for the Colony Sim."
+        "Pedway Key" : "Keycard for the Pedway"
+        "RAILCARD" : "Keycard for the Rail Line Computer in Domkulturigrad"
+        "RAILCARD TOMASZ" : "Keycard for the Rail Line Computer in The Factory"
+        "Keycard" : "Keycard for the reactor plant elevators"
+        "Principal's Key" : "Principal's Key"
+        "Psychologist's Key" : "Psychologist's Key"
+        "School Key" : "School Keycard"
+    ]
     text(string) : "Press X to ..." : "press the button"
+    password(string) : "What she types to hack it, A to Z and 0 to 9. Several words: one after another"
+    tries(string) : "Hacking: how many tries she has (empty: 2)"
+    time(string) : "Hacking: seconds she has (empty: 2 for every letter)"
+    alarm(target_destination) : "Hacking: sets off when she has no tries left, guards for example. A key opens it still"
     message(string) : "Text on the screen"
     delay(string) : "Seconds until it happens"
     wait(string) : "Seconds until it can be pressed again (-1: only once)"
+    lift(target_destination) : "Name of the lift this button is in, it goes along then (empty: none)"
+    floor(string) : "Floor it sends the lift to, 1 is the lowest (empty: where the button is, or the next one)"
+]
+
+@SolidClass = func_container : "Something to search, a chest for example, or a counter to buy from"
+[
+    items(string) : "What is in it. Several items: Medkit; 3x Beer (names as in the list of the item entity)"
+    title(string) : "What it is called (empty: Container)"
+    target(target_destination) : "Sets off when she opens it for the first time: journal, doors, NPCs, talks that need it"
+    shop(choices) : "A shop: she has to pay for what is in it" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+]
+
+@SolidClass = func_glass : "A window that can be broken. Blocks with nothing but the glass texture are windows without this"
+[
+    hits(integer) : "How many hits it takes (0: it never breaks)" : 1
+    target(target_destination) : "Sets off when it breaks: lamps, guards, journal, sounds"
 ]
 
 @SolidClass = func_ladder : "A ladder: a flat block against the wall, up to the edge"
@@ -93,14 +189,14 @@
 
 @SolidClass = trigger_once : "Sets something off when she comes in, once"
 [
-    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    target(target_destination) : "Name of what it sets off: doors, lifts, lamps, NPCs, items, furniture, music, sounds, journal"
     message(string) : "Text on the screen"
     delay(string) : "Seconds until it happens"
 ]
 
 @SolidClass = trigger_multiple : "Sets something off every time she comes in"
 [
-    target(target_destination) : "Name of what it sets off: doors open, NPCs and items come"
+    target(target_destination) : "Name of what it sets off: doors, lifts, lamps, NPCs, items, furniture, music, sounds, journal"
     message(string) : "Text on the screen"
     delay(string) : "Seconds until it happens"
     wait(string) : "Seconds until it works again (empty: 1)"
@@ -111,14 +207,21 @@
     dmg(integer) : "Damage a second" : 10
 ]
 
+@SolidClass = trigger_music : "An area with its own music, which fades in as she comes in and out as she leaves"
+[
+    song(string) : "File name of the song, OGG, MP3 or WAV, in Maps/music (empty: quiet in here)"
+    volume(integer) : "Volume in percent" : 100
+    fade(string) : "Seconds to fade in (empty: 2)"
+]
+
 @SolidClass = trigger_teleport : "Takes her somewhere else"
 [
     target(target_destination) : "Name of the info_teleport_destination"
 ]
 
-@SolidClass = trigger_changelevel : "Goes on to another map. She keeps her things"
+@SolidClass = trigger_changelevel : "A way out of the map, to another one. She keeps her things"
 [
-    map(string) : "Name of the map, without its ending"
+    map(string) : "Name of the map, without its ending (empty: main menu)"
 ]
 
 @PointClass size(-16 -16 -32, 16 16 32) color(255 60 40) = npc : "An NPC"
@@ -182,36 +285,43 @@
         "1" : "Yes"
         "0" : "Only if its faction does"
     ]
+    squad(string) : "Squad: any number or name. Hurt one of them and all NPCs of the same squad attack her (empty: none)"
     angles(angle) : "Direction it looks in" : "0 0 0"
     target(target_destination) : "First patrol point (empty: stands still)"
     targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
     talk(target_destination) : "Name of the talk it begins with. It is peaceful then, and left alone"
     title(string) : "What it's called while it talks (empty: its own name)"
+    items(string) : "What else is found on its body. Several items: Medkit; 3x Beer (names as in the list of the item entity)"
+    sells(string) : "What it sells, written like items. Without a talk it gets a short one; in a talk an answer leads to: shop"
+    death(target_destination) : "Sets off when it dies: journal, doors, NPCs. Several with the same name here: when the last one is dead"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(200 120 255) = talk : "One thing an NPC says, and what she can answer. The npc's talk is the targetname of the first one, place it anywhere"
 [
-    targetname(target_source) : "Name of this line"
+    targetname(target_source) : "Name of this line. Several can have the same name: the one that fits what has happened is said"
     text(string) : "What the NPC says"
+    needs(string) : "Only if all of this happened before. Several names: job; medkit taken (empty: always)"
+    unless(string) : "Only if none of this happened before. Several names: job; trader dead (empty: always)"
     answer1(string) : "Answer 1"
-    target1(target_destination) : "Answer 1 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs1(target_destination) : "Answer 1 only shows up once she has heard this talk (empty: always)"
+    target1(target_destination) : "Answer 1 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs1(target_destination) : "Answer 1 only shows up once she has heard this talk or this name was set off (empty: always)"
     answer2(string) : "Answer 2"
-    target2(target_destination) : "Answer 2 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs2(target_destination) : "Answer 2 only shows up once she has heard this talk (empty: always)"
+    target2(target_destination) : "Answer 2 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs2(target_destination) : "Answer 2 only shows up once she has heard this talk or this name was set off (empty: always)"
     answer3(string) : "Answer 3"
-    target3(target_destination) : "Answer 3 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs3(target_destination) : "Answer 3 only shows up once she has heard this talk (empty: always)"
+    target3(target_destination) : "Answer 3 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs3(target_destination) : "Answer 3 only shows up once she has heard this talk or this name was set off (empty: always)"
     answer4(string) : "Answer 4"
-    target4(target_destination) : "Answer 4 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs4(target_destination) : "Answer 4 only shows up once she has heard this talk (empty: always)"
+    target4(target_destination) : "Answer 4 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs4(target_destination) : "Answer 4 only shows up once she has heard this talk or this name was set off (empty: always)"
     answer5(string) : "Answer 5"
-    target5(target_destination) : "Answer 5 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs5(target_destination) : "Answer 5 only shows up once she has heard this talk (empty: always)"
+    target5(target_destination) : "Answer 5 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs5(target_destination) : "Answer 5 only shows up once she has heard this talk or this name was set off (empty: always)"
     answer6(string) : "Answer 6"
-    target6(target_destination) : "Answer 6 leads to: another talk, or it sets off a door, NPC or item (empty: the talk ends)"
-    needs6(target_destination) : "Answer 6 only shows up once she has heard this talk (empty: always)"
-    target(target_destination) : "Sets off as it's said: doors open, NPCs and items come. Without answers also: the line that follows"
+    target6(target_destination) : "Answer 6 leads to: another talk, or sets off a door, NPC, item. shop: opens what the NPC sells (empty: the talk ends)"
+    needs6(target_destination) : "Answer 6 only shows up once she has heard this talk or this name was set off (empty: always)"
+    takes(string) : "She hands over this item, for example Medkit. Answers that lead here only show while she has one"
+    target(target_destination) : "Sets off as it's said: doors, NPCs, items, music, sounds, journal. Without answers also: the line that follows"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 160 0) = patrol : "A point an NPC walks to. The NPC's target is the targetname of the first point, each point's target is the targetname of the next one"
@@ -554,6 +664,116 @@
     ]
     angles(angle) : "Direction" : "0 0 0"
     targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
+    target(target_destination) : "Sets off when she takes it: journal, doors, NPCs. Several with the same name here: when she has all of them"
+    used(target_destination) : "Sets off when she has used it up, like food or a medkit. Several with the same name here: when all are"
+]
+
+@PointClass size(-6 -6 -6, 6 6 6) color(240 230 190) = note : "Something she can read: a paper or a book. Once read it is on the Notes page of her journal"
+[
+    title(string) : "Its name, also on the Notes page (empty: Note, or Book)"
+    text(string) : "What it says. A backslash and n start a new line. Up to 750 letters are shown large, more get smaller"
+    look(choices) : "What it is" : "paper" =
+    [
+        "paper" : "A paper, lying on what is below it"
+        "wall" : "A paper on the wall behind it"
+        "book" : "A book, lying on what is below it"
+    ]
+    angles(angle) : "Direction its upper edge points to. On a wall: away from the wall" : "0 0 0"
+    target(target_destination) : "Sets off when she has read it for the first time: journal, doors, NPCs, talks that need it"
+    targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(200 230 120) = journal : "Something Marie writes into her journal, in her own words. Place it anywhere"
+[
+    text(string) : "What she writes"
+    targetname(target_source) : "Written when a button, trigger, talk, death, note or taken item sets off this name (empty: at the start)"
+    needs(string) : "Only if all of this happened before. Several names: job; medkit taken (empty: always)"
+    unless(string) : "Only if none of this happened before. Several names: job; trader dead (empty: always)"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(255 255 255) = ending : "Last words of a story: a black screen with text, then the main menu. Most maps need none, she just walks out"
+[
+    targetname(target_source) : "Name. It comes when a button, trigger, talk, death or taken item sets that off"
+    title(string) : "Large text (empty: none)"
+    text(string) : "Small text"
+    delay(string) : "Seconds until it comes (empty: 3)"
+    map(string) : "Goes on to this map, without its ending. She keeps her things (empty: main menu)"
+]
+
+@PointClass size(-16 -16 0, 16 16 32) color(230 200 150) = model : "A model of your own. Its front is what Blender's front view shows"
+[
+    file(string) : "File name of the model with its ending, GLB, GLTF or FBX, in Maps/models"
+    angles(angle) : "Which way its front looks, and how it is tipped" : "0 0 0"
+    size(integer) : "Size in percent" : 100
+    solid(choices) : "Solid" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No, she and bullets go through it"
+    ]
+]
+
+@PointClass size(-16 -16 0, 16 16 32) color(214 122 40) = furniture : "Furniture of the game. It can be pushed over like in the game, only the locker, the computer and the car stand fast"
+[
+    name(choices) : "What" : "Crate" =
+    [
+        "Armchair" : "Armchair"
+        "Breakable crate" : "Breakable crate"
+        "Car" : "Car"
+        "Cardboard box" : "Cardboard box"
+        "Chair" : "Chair"
+        "Computer" : "Computer"
+        "Crate" : "Crate"
+        "Exploding barrel" : "Exploding barrel"
+        "Locker" : "Locker"
+        "Low chair" : "Low chair"
+        "Table" : "Table"
+    ]
+    angles(angle) : "Which way its front looks, and how it is tipped" : "0 0 0"
+    items(string) : "What is in it. Several items: Medkit; 3x Beer (names as in the list of the item entity)"
+    title(string) : "What it is called when she can search it (empty: the game's name for it)"
+    target(target_destination) : "Sets off when she searches it for the first time or has hacked it: journal, doors, NPCs, lifts, talks"
+    password(string) : "Computer only. What she types to hack it, A to Z and 0 to 9. Several words: one after another"
+    tries(string) : "Hacking: how many tries she has (empty: 2)"
+    time(string) : "Hacking: seconds she has (empty: 2 for every letter)"
+    alarm(target_destination) : "Hacking: sets off when she has no tries left, guards for example"
+    shop(choices) : "A shop: she has to pay for what is in it" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
+    targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(255 120 200) = music : "Music a button, trigger or talk sets off, for a boss fight for example. It plays wherever she is, place it anywhere"
+[
+    targetname(target_source) : "Name"
+    song(string) : "File name of the song, OGG, MP3 or WAV, in Maps/music. Empty: ends the music set off before"
+    until(target_destination) : "Ends when all NPCs of this name are dead (empty: goes on)"
+    volume(integer) : "Volume in percent" : 100
+    loop(choices) : "Over and over" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No, once"
+    ]
+    fade(string) : "Seconds to fade in (empty: 2)"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(120 255 255) sphere(radius) = sound : "A sound that comes from here: a radio, a machine"
+[
+    sound(string) : "File name of the sound, OGG, MP3 or WAV, in Maps/sounds. Several: one; two; three, a button switches"
+    volume(integer) : "Volume in percent" : 100
+    radius(integer) : "How far it is heard, in map units (32 are a metre)" : 512
+    loop(choices) : "Over and over" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No, once"
+    ]
+    start(choices) : "Plays from the start" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No, a button, trigger or talk sets it off"
+    ]
+    targetname(target_source) : "Name. A button of this target switches it on and off"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 255 128) sphere(light) = light : "A lamp"
@@ -565,6 +785,13 @@
         "1" : "Yes"
         "0" : "No"
     ]
+    targetname(target_source) : "Name. A button, trigger or talk with it switches the lamp on and off"
+    start(choices) : "On at the start" : "1" =
+    [
+        "1" : "Yes"
+        "0" : "No, it has to be switched on"
+    ]
+    lift(target_destination) : "Name of the lift this lamp is in, it goes along then (empty: none)"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(255 220 60) = light_sun : "The sun (one per map, place it anywhere)"

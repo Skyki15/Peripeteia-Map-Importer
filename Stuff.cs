@@ -14,6 +14,8 @@ internal static class Stuff
     /// <summary>The game's own list (FootstepController.FootstepMaterials), the same and in this order in every level.</summary>
     public static readonly string[] Names = { "concrete", "metal", "wood", "carpet", "wet", "tile", "dirt", "gravel", "grass", "glass", "paper", "flesh", "sofa" };
 
+    public static readonly int Glass = Number("glass");
+
     private const string Starter = "starter"; // our own textures, whose names don't all say it
 
     /// <summary>The number of a texture's surface in the game's list, 0 (concrete) if nothing says what it is.</summary>

@@ -31,6 +31,40 @@ internal static class Nav
     public static float Longest { get; private set; }
     private static float _began;
 
+    // People, and which others the map has. The game looks up places and ways without saying for which size: Unity takes the
+    // nearest ground of any, and someone who starts on the tank's gets no way and stands still. So there's no ground of
+    // sizes nobody has.
+    private const int People = 0;
+    private static HashSet<int> _sizes = new() { People };
+
+    /// <summary>Which sizes of NPC the map has, besides people. Before Build and Follow.</summary>
+    public static void For(IEnumerable<int> sizes) => _sizes = new HashSet<int>(sizes) { People };
+
+    /// <summary>The sizes to work the ground out for, people first: where two lie equally near, the first counts.</summary>
+    private static List<NavMeshBuildSettings> Sizes()
+    {
+        var list = new List<NavMeshBuildSettings>();
+        float cell = 0f;
+        for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+        {
+            var s = NavMesh.GetSettingsByIndex(i);
+            if (!_sizes.Contains(s.agentTypeID)) continue;
+            if (s.agentTypeID == People) { cell = s.agentRadius / 3f; list.Insert(0, s); }
+            else list.Add(s);
+        }
+        // Unity works the ground of big ones out in cells of metres, and it lies up to half a metre above the floor then:
+        // in the same small cells as for people it lies where theirs does.
+        for (int i = 0; i < list.Count && cell > 0f; i++)
+        {
+            var s = list[i];
+            if (s.agentTypeID == People) continue;
+            s.m_OverrideVoxelSize = 1;
+            s.m_VoxelSize = cell;
+            list[i] = s;
+        }
+        return list;
+    }
+
     // Unity would use every core for it, and the picture had to wait for its turn.
     private const int Cores = 2;
 
@@ -48,19 +82,19 @@ internal static class Nav
         _from = null;
     }
 
-    public static void Build(List<Mesh> walls, Bounds bounds)
+    /// <summary>From the map's solid meshes, each with where it stands.</summary>
+    public static void Build(List<(Mesh, Matrix4x4)> walls, Bounds bounds)
     {
         NavMesh.RemoveAllNavMeshData();
         if (walls.Count == 0) return;
 
         var sources = Sources(walls);
         bounds.Expand(2f);
-        int kinds = NavMesh.GetSettingsCount();
+        var sizes = Sizes();
         var log = new List<string>();
-        for (int i = 0; i < kinds; i++)
+        foreach (var s in sizes)
         {
             var w = Stopwatch.StartNew();
-            var s = NavMesh.GetSettingsByIndex(i);
             try
             {
                 var data = NavMeshBuilder.BuildNavMeshData(s, sources, bounds, Vector3.zero, Quaternion.identity);
@@ -68,9 +102,9 @@ internal static class Nav
                 Ours.Add(NavMesh.AddNavMeshData(Made.Add(data)));
                 log.Add($"{s.agentRadius:0.##} m wide, {s.agentHeight:0.##} m high in {w.ElapsedMilliseconds} ms");
             }
-            catch (Exception e) { Util.Warn("walkable ground " + i, e); }
+            catch (Exception e) { Util.Warn("walkable ground " + s.agentTypeID, e); }
         }
-        Plugin.L.LogInfo($"Walkable ground for {kinds} sizes of NPC: {string.Join("; ", log)}.");
+        Plugin.L.LogInfo($"Walkable ground for {sizes.Count} {(sizes.Count == 1 ? "size" : "sizes")} of NPC: {string.Join("; ", log)}.");
     }
 
     /// <summary>
@@ -83,16 +117,15 @@ internal static class Nav
         if (Around.Count == 0)
         {
             NavMesh.RemoveAllNavMeshData();
-            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+            foreach (var kind in Sizes())
             {
-                var kind = NavMesh.GetSettingsByIndex(i);
                 var data = Made.Add(new NavMeshData(kind.agentTypeID));
                 Ours.Add(NavMesh.AddNavMeshData(data));
                 Around.Add((kind, data));
             }
         }
         bounds.Expand(2f);
-        var sources = Sources(walls);
+        var sources = Sources(walls.ConvertAll(w => (w, Matrix4x4.identity)));
         if (atOnce)
         {
             foreach (var (kind, data) in Around) NavMeshBuilder.UpdateNavMeshData(data, kind, sources, bounds);
@@ -121,15 +154,15 @@ internal static class Nav
         _running = NavMeshBuilder.UpdateNavMeshDataAsync(data, kind, _from, _within);
     }
 
-    private static Il2CppSystem.Collections.Generic.List<NavMeshBuildSource> Sources(List<Mesh> walls)
+    private static Il2CppSystem.Collections.Generic.List<NavMeshBuildSource> Sources(List<(Mesh mesh, Matrix4x4 at)> walls)
     {
         var items = new Il2CppStructArray<NavMeshBuildSource>(walls.Count);
         for (int i = 0; i < walls.Count; i++)
             items[i] = new NavMeshBuildSource
             {
                 shape = NavMeshBuildSourceShape.Mesh,
-                sourceObject = walls[i],
-                transform = Matrix4x4.identity,
+                sourceObject = walls[i].mesh,
+                transform = walls[i].at,
                 size = Vector3.one,
                 area = 0
             };

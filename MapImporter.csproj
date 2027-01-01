@@ -31,6 +31,11 @@
     <Reference Include="$(BepInExDir)\interop\*.dll" Private="false" />
   </ItemGroup>
 
+  <!-- Reads MP3 songs. Its file goes next to the mod's own. -->
+  <ItemGroup>
+    <PackageReference Include="NLayer" Version="3.1.1" GeneratePathProperty="true" />
+  </ItemGroup>
+
   <!-- After building, copy the plugin into BepInEx\plugins, with the textures and the files for TrenchBroom and Hammer.
        Maps and textures that are already in there are never touched: they may have been edited. -->
   <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
@@ -42,6 +47,7 @@
     </ItemGroup>
     <MakeDir Directories="$(PluginDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDir)" />
+    <Copy SourceFiles="$(PkgNLayer)\lib\netstandard2.0\NLayer.dll;NLayer-LICENSE.txt" DestinationFolder="$(PluginDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(NewMapFiles)" DestinationFiles="@(NewMapFiles->'$(PluginDir)\Maps\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(EditorFiles)" DestinationFiles="@(EditorFiles->'$(PluginDir)\TrenchBroom\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HammerFiles)" DestinationFiles="@(HammerFiles->'$(PluginDir)\Hammer\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />

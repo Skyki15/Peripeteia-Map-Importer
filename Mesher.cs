@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MapImporter;
 
@@ -45,8 +46,33 @@ internal static class Mesher
     }
 
     /// <summary>Brush entities that aren't walls: they move, do something, or aren't solid. The mod builds each one by itself.</summary>
-    public static bool IsPart(string c) => c.ToLowerInvariant() is "func_door" or "func_door_rotating" or "func_button" or "func_ladder"
+    public static bool IsPart(string c) => c.ToLowerInvariant() is "func_door" or "func_door_rotating" or "func_button" or "func_container" or "func_glass" or "func_lift" or "func_ladder"
         or "func_water" or "func_water_analog" || c.StartsWith("trigger", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A block with nothing but glass on it is a window, also if it isn't tied to anything: each of them becomes one of its
+    /// own. Says how many.
+    /// </summary>
+    public static int Windows(MapFile map, Predicate<string> glass)
+    {
+        var found = new List<Entity>();
+        foreach (var e in map.Entities)
+        {
+            if (IsPart(e.Class)) continue;
+            e.Brushes.RemoveAll(b =>
+            {
+                var seen = b.Sides.Where(s => Kind(s.Texture) == Surface.Both).ToList();
+                if (seen.Count == 0 || !seen.TrueForAll(s => glass(s.Texture))) return false;
+                var w = new Entity { Line = b.Line };
+                w.Keys["classname"] = "func_glass";
+                w.Brushes.Add(b);
+                found.Add(w);
+                return true;
+            });
+        }
+        map.Entities.AddRange(found);
+        return found.Count;
+    }
 
     /// <summary>A brush that only marks a door's hinge with its middle, as in the Quake games.</summary>
     public static bool IsOrigin(Brush b) => b.Sides.TrueForAll(s => s.Texture.Substring(s.Texture.LastIndexOf('/') + 1).ToLowerInvariant() is "origin" or "toolsorigin");

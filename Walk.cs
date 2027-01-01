@@ -5,7 +5,7 @@ namespace MapImporter;
 
 /// <summary>
 /// Climbing and swimming in the game: <see cref="Moves"/> decides, this hands it her position and keys around the game's
-/// own movement and carries out what it says.
+/// own movement and carries out what it says. Lifts take her along right after that (see <see cref="Lifts"/>).
 /// </summary>
 internal static class Walk
 {
@@ -28,7 +28,7 @@ internal static class Walk
     public static void Before(PlayerMovement pm)
     {
         _ready = false;
-        if (!M.Any || !Util.Alive(pm.attachedCC) || !pm.attachedCC.enabled) return;
+        if (!M.Any && !Lifts.Any || !Util.Alive(pm.attachedCC) || !pm.attachedCC.enabled) return;
         _before = pm.attachedCC.transform.position;
         _ready = true;
         float dt = Time.deltaTime;
@@ -94,6 +94,7 @@ internal static class Walk
             if (flat != Vector3.zero) cc.Move(-flat);
             cc.Move(flat + new Vector3(x, y, z));
         }
+        if (Lifts.Any) Lifts.With(cc, M.Now == Moves.How.Free && !b.Jumping && !b.Hanging, new Vector3(step.x + x, 0f, step.z + z));
         if (M.Now == _was) return;
 
         if (_was == Moves.How.Ladder)

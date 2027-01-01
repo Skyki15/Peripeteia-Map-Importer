@@ -179,7 +179,10 @@ internal static class Saves
     }
 
     /// <summary>A line of text where the game says that it has saved.</summary>
-    public static void Say(string text) => Handler()?.SetSaveMessage(text, Color.white, 2f); // three seconds, and three more to fade
+    public static void Say(string text)
+    {
+        Handler()?.SetSaveMessage(text, Color.white, 2f); // three seconds, and three more to fade
+    }
 
     // ------------------------------------------------------------------ the game saves and loads
 
@@ -225,7 +228,7 @@ internal static class Saves
             if (_real is not null) Back();
             return true;
         }
-        if (!Open || !Ours || Session.Under)
+        if (!Open || !Ours || Session.Under || Ending.On)
         {
             Plugin.L.LogInfo("Not saved: the map isn't ready for it.");
             return false;
@@ -249,11 +252,18 @@ internal static class Saves
         var pm = GameObjects.Instance.playerMovement;
         if (Util.Alive(pm)) { var at = pm.transform.position; k.At = new[] { at.x, at.y, at.z }; }
         Parts.Keep(k);
+        Lights.Keep(k);
         Things.Keep(k, Parts.Level);
         Talks.Keep(k);
+        Music.Keep(k);
+        Journal.Keep(k);
+        Notes.Keep(k);
+        Boxes.Keep(k);
+        Hacks.Keep(k);
+        Panes.Keep(k);
         System.IO.File.WriteAllText(dir + File, k.Write());
         int Of(Fate f) => k.Things.Values.Count(t => t.Fate == f);
-        Plugin.L.LogInfo($"Saved '{name}' of the map '{Session.Playing.Name}': {k.Parts.Count} doors, buttons and triggers, {Of(Fate.Saved)} NPCs and items ({Of(Fate.Gone)} gone, {Of(Fate.Again)} the game can't save).");
+        Plugin.L.LogInfo($"Saved '{name}' of the map '{Session.Playing.Name}': {k.Parts.Count} doors, buttons and triggers, {Of(Fate.Saved)} NPCs, items and furniture ({Of(Fate.Gone)} gone, {Of(Fate.Again)} the game can't save).");
     }
 
     /// <summary>Is there a save made or loaded since the map was started?</summary>
@@ -279,16 +289,17 @@ internal static class Saves
         var added = new List<string>();
         void Add(GameObject go)
         {
-            if (go.scene.IsValid() || go.transform.parent != null) return;
+            if (go.scene.IsValid()) return;
             var s = go.GetComponent<SaveSystemComponent>();
             if (!Util.Alive(s) || s.prefabID <= 0 || known.ContainsKey(s.prefabID)) return;
             known.Add(s.prefabID, go);
             added.Add(go.name.Trim());
         }
         foreach (var o in Resources.FindObjectsOfTypeAll(Il2CppType.Of<ItemInfo>()))
-            if (o?.TryCast<ItemInfo>() is { } ii && Util.Alive(ii)) Add(ii.gameObject);
+            if (o?.TryCast<ItemInfo>() is { } ii && Util.Alive(ii) && ii.transform.parent == null) Add(ii.gameObject);
         foreach (var o in Resources.FindObjectsOfTypeAll(Il2CppType.Of<EnemyController>()))
             if (o?.TryCast<EnemyController>() is { } ec && Util.Alive(ec)) Add(ec.transform.root.gameObject);
+        foreach (var go in Furniture.Saved()) Add(go);
         if (added.Count > 0) Plugin.L.LogInfo($"Can be loaded too: {string.Join(", ", added)}.");
     }
 }

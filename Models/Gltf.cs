@@ -183,6 +183,7 @@ namespace PeriImporter
             {
                 var mat = doc["materials"]?[matIdx];
                 if (mat == null) return;
+                md.DoubleSided[sub] = mat["doubleSided"]?.Bool ?? false;
 
                 var bcf = mat["pbrMetallicRoughness"]?["baseColorFactor"];
                 if (bcf?.Arr != null && bcf.Arr.Count >= 4)
@@ -208,14 +209,14 @@ namespace PeriImporter
                         md.AlphaModes[sub] = ModelData.AlphaOpaque;
                 }
 
-                float cutoffNow = mat["alphaCutoff"] != null ? mat["alphaCutoff"].Float : 0.5f;
+                float cutoffNow = mat["alphaCutoff"] != null ? mat["alphaCutoff"].Float : 0f;
                 float ga = Importer.GlassAlpha(mat["name"]?.Str, cutoffNow);
                 if (ga > 0f)
                 {
                     md.AlphaModes[sub] = ModelData.AlphaBlend;
                     md.Glass[sub] = true;
                     var col = md.Colors[sub];
-                    col.a = ga;
+                    if (col.a >= 0.99f) col.a = ga; // what the material itself says comes first
                     md.Colors[sub] = col;
                 }
             }

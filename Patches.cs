@@ -15,7 +15,8 @@ internal static class Patches
     {
         var h = new Harmony(Plugin.Guid);
         bool level = Patch(h, AccessTools.Method(typeof(SceneManager), nameof(SceneManager.Internal_SceneLoaded)), null, nameof(LevelLoaded));
-        bool menu = Patch(h, AccessTools.Method(typeof(MainMenu), nameof(MainMenu.Update)), null, nameof(MenuTick));
+        bool menu = Patch(h, AccessTools.Method(typeof(MainMenu), nameof(MainMenu.Update)), nameof(NotOver), nameof(MenuTick))
+                    & Patch(h, AccessTools.Method(typeof(MainMenu), nameof(MainMenu.OpenMenu)), nameof(NotOver), null);
         bool save = Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.SaveProcedure)), nameof(Save), nameof(Saved))
                     & Patch(h, AccessTools.Method(typeof(SaveHandler), nameof(SaveHandler.AutosaveOnLevelStart)), nameof(Autosave), null)
                     & Patch(h, AccessTools.Method(typeof(SaveVersionController), nameof(SaveVersionController.eraseFile)), nameof(Erase), null);
@@ -27,7 +28,8 @@ internal static class Patches
                     & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.displayAllFiles)), nameof(List), nameof(Listed))
                     & Patch(h, AccessTools.Method(typeof(SaveSelectionMenu), nameof(SaveSelectionMenu.saveButtonPressed)), nameof(Picked), null);
         bool walk = Patch(h, AccessTools.Method(typeof(PlayerMovement), nameof(PlayerMovement.Update)), nameof(BeforeStep), nameof(AfterStep));
-        bool use = Patch(h, AccessTools.Method(typeof(Interaction), nameof(Interaction.Interact)), null, nameof(Used));
+        bool use = Patch(h, AccessTools.Method(typeof(Interaction), nameof(Interaction.Interact)), nameof(Using), nameof(Used))
+                   & Patch(h, AccessTools.Method(typeof(Interaction), nameof(Interaction.Display)), nameof(BeforeName), nameof(AfterName));
         bool talks = Patch(h, AccessTools.Method(typeof(NPCConversation), nameof(NPCConversation.StartConversation)), nameof(BeforeTalk), nameof(TalkBegun))
                      & Patch(h, AccessTools.Method(typeof(UIConversationPanel), nameof(UIConversationPanel.Reply)), nameof(BeforeAnswer), nameof(Answered));
         bool diary = Patch(h, AccessTools.Method(typeof(QuestLog), nameof(QuestLog.addConversationLog)), nameof(BeforeLog), null)
@@ -73,6 +75,9 @@ internal static class Patches
         catch (Exception e) { Util.Warn("marks", e); }
     }
 
+    /// <summary>Over the ending of a map there is no menu.</summary>
+    private static bool NotOver() => !Ending.On;
+
     private static void MenuTick(MainMenu __instance)
     {
         try { Menu.Tick(__instance); }
@@ -94,10 +99,38 @@ internal static class Patches
         catch (Exception e) { Util.Warn("movement", e); }
     }
 
+    /// <summary>Before the use key does what the game has for it. Over the ending of a map it only goes on.</summary>
+    private static bool Using(Interaction __instance)
+    {
+        if (Ending.On) return false;
+        if (Session.Playing is null || !Parts.Any) return true;
+        try { Parts.Using(__instance); }
+        catch (Exception e) { Util.Warn("key", e); }
+        return true;
+    }
+
+    /// <summary>The line the game shows for what she looks at. A door she has the key for isn't locked in it.</summary>
+    private static void BeforeName(Interaction __instance, out doorScript __state)
+    {
+        __state = null;
+        if (Session.Playing is null || !Parts.Any) return;
+        try
+        {
+            __state = Parts.Opens(__instance);
+            if (__state is not null) __state.locked = false;
+        }
+        catch (Exception e) { Util.Warn("door", e); }
+    }
+
+    private static void AfterName(doorScript __state)
+    {
+        if (__state is not null) __state.locked = true;
+    }
+
     private static void Used(Interaction __instance)
     {
-        if (Session.Playing is null || !Parts.Any) return;
-        try { Parts.Used(__instance); }
+        if (Session.Playing is null || Ending.On) return;
+        try { if (!Notes.Used(__instance) && !Boxes.Used(__instance) && Parts.Any) Parts.Used(__instance); }
         catch (Exception e) { Util.Warn("use", e); }
     }
 
@@ -131,10 +164,10 @@ internal static class Patches
         catch (Exception e) { Util.Warn("answer", e); }
     }
 
-    private static void Answered(TalkAnswer __state)
+    private static void Answered(UIConversationPanel __instance, TalkAnswer __state)
     {
         if (__state is null) return;
-        try { Talks.Answered(__state); }
+        try { Talks.Answered(__instance, __state); }
         catch (Exception e) { Util.Warn("answer", e); }
     }
 
@@ -202,6 +235,7 @@ internal static class Patches
     private static bool Keys(SaveHandler __instance)
     {
         if (Session.Playing is null) return true;
+        if (Ending.On) return false;
         try
         {
             if (!Util.Alive(__instance.loadBind) || !__instance.loadBind.justNowDown()) return true;

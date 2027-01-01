@@ -28,6 +28,9 @@ internal static class Made
 
 internal static class Util
 {
+    /// <summary>The layers something can stand on: the walls', and the one the game has for glass.</summary>
+    public const int Ground = 1 | 1 << 25;
+
     private static readonly Dictionary<string, float> LastWarn = new();
 
     /// <summary>True if the wrapper is usable and (for Unity objects) not destroyed.</summary>

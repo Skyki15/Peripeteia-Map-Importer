@@ -14,9 +14,18 @@ internal static class Rain
     /// <summary>A drop of this size stops 1.83 m above what it hits, so its splash is 3 cm above it.</summary>
     private const float DropSize = 0.183f;
 
+    private static bool _dry;
+
     /// <summary>Before the game starts: it makes all its clouds as copies of the one in the level.</summary>
-    public static void Prepare()
+    public static void Prepare(bool rains)
     {
+        _dry = !rains;
+        if (_dry)
+        {
+            Stop();
+            Plugin.L.LogInfo("Rain: none in this map.");
+            return;
+        }
         foreach (var rain in Object.FindObjectsOfType<RainFollow>())
             foreach (var cloud in rain.GetComponentsInChildren<ParticleSystem>(true))
                 if (cloud.name == "RainParticle") Fit(cloud);
@@ -25,6 +34,11 @@ internal static class Rain
     /// <summary>Once they are made: all of them again, in case the game made some another way. Says what it found.</summary>
     public static void Check()
     {
+        if (_dry)
+        {
+            if (Stop() > 0) Plugin.L.LogInfo("Rain: it was back, switched off again.");
+            return;
+        }
         int clouds = 0;
         string before = "none", after = "none";
         foreach (var rain in Object.FindObjectsOfType<RainFollow>())
@@ -41,6 +55,19 @@ internal static class Rain
             }
         }
         Plugin.L.LogInfo($"Rain: {clouds} clouds, drop size {before}, now {after} (wanted {DropSize:0.###}).");
+    }
+
+    /// <summary>The clouds, their sound and the drops on her eyes. What is switched off already isn't found.</summary>
+    private static int Stop()
+    {
+        int n = 0;
+        foreach (var rain in Object.FindObjectsOfType<RainFollow>())
+        {
+            if (Util.Alive(rain.ScreenRain)) rain.ScreenRain.gameObject.SetActive(false);
+            rain.gameObject.SetActive(false);
+            n++;
+        }
+        return n;
     }
 
     /// <summary>

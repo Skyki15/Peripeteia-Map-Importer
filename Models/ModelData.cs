@@ -36,6 +36,7 @@ namespace PeriImporter
         public List<Vector3> PartPivots = new List<Vector3>();
         public List<bool> HasPartPivot = new List<bool>();
         public List<bool> Glass = new List<bool>();
+        public List<bool> DoubleSided = new List<bool>(); // only .glb/.gltf say so; .fbx: always
         public List<ModelNode> Nodes = new List<ModelNode>();
         public float UnitsPerMetre = 1f;
         public bool HasNormals = true;
@@ -50,6 +51,7 @@ namespace PeriImporter
             Cutoffs.Add(0.5f);
             Colors.Add(Color.white);
             Glass.Add(false);
+            DoubleSided.Add(true);
             Parts.Add(part);
             PartPivots.Add(pivot);
             HasPartPivot.Add(hasPivot);

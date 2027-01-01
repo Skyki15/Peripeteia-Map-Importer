@@ -9,13 +9,15 @@ using Object = UnityEngine.Object;
 
 namespace MapImporter;
 
-/// <summary>Something made of brushes that isn't a wall: a door, a button, a ladder, water or a trigger.</summary>
+/// <summary>Something made of brushes that isn't a wall: a door, a button, a lift, a ladder, water or a trigger.</summary>
 internal sealed class Part
 {
     public Thing Thing;
     public Area Area;
     public DoorShape Shape;
     public readonly List<Wall> Walls = new();
+    /// <summary>A window: all of it in one, for what hits it.</summary>
+    public Mesh Body;
 
     // In the game.
     public doorScript Door;
@@ -27,24 +29,34 @@ internal sealed class Part
     public float Next, FireAt = -1f;
     /// <summary>How it was in the save the map started with.</summary>
     public PartKept Was;
+    /// <summary>The item that opens this door or lets this button be pressed: its object's name and the one she sees.</summary>
+    public (string Prefab, string Name)? Key;
+    public bool HasKey;
+    public float LookAt; // for the key again, not before
 
     public bool Is(params string[] classes) => classes.Any(Thing.Is);
     public bool IsDoor => Is("func_door", "func_door_rotating");
     public bool IsButton => Is("func_button");
+    public bool IsLift => Is("func_lift");
+    public bool IsBox => Is("func_container");
+    public bool IsGlass => Is("func_glass"); // see Panes
+    /// <summary>How many hits a window takes, 0 if it never breaks.</summary>
+    public int Hits => Math.Clamp(Mathf.RoundToInt(Thing.Num("hits", 1f)), 0, 1000);
     public bool IsLadder => Is("func_ladder");
     public bool IsWater => Is("func_water", "func_water_analog");
+    public bool IsMusic => Is("trigger_music");
     public bool IsTrigger => Is("trigger_once", "trigger_multiple", "trigger_hurt", "trigger_teleport", "trigger_changelevel");
 }
 
 /// <summary>
-/// The doors, buttons, ladders, water and triggers of the map being played. Doors are the game's own (its door script,
-/// use key and all), so NPCs open them too. The rest isn't in the game and works by our own means.
+/// The doors, buttons, lifts, ladders, water and triggers of the map being played. Doors are the game's own (its door
+/// script, use key and all), so NPCs open them too. The rest isn't in the game and works by our own means.
 /// </summary>
 internal static class Parts
 {
     private static Level _level;
     private static List<Part> _all = new();
-    private static readonly Dictionary<IntPtr, Part> Buttons = new();
+    private static readonly Dictionary<IntPtr, Part> Buttons = new(), Locked = new();
     private static readonly HashSet<Thing> Came = new();
     private static Action<List<Thing>> _arrive;
     private static Dictionary<Part, string> _names = new();
@@ -58,8 +70,10 @@ internal static class Parts
         _all = new();
         _names = new();
         Buttons.Clear();
+        Locked.Clear();
         Came.Clear();
         _arrive = null;
+        Lifts.Clear();
         Walk.Clear();
         Water.Clear();
     }
@@ -68,16 +82,19 @@ internal static class Parts
     public static void Build(Level level, Transform root, Action<List<Thing>> arrive)
     {
         _level = level;
-        _all = level.Parts;
+        _all = level.Parts.Where(p => !p.IsGlass).ToList();
         _arrive = arrive;
         _names = Kept.Names(_all, p => (p.Thing.Class, p.Thing.At.x, p.Thing.At.y, p.Thing.At.z));
         if (Saves.Kept is { } save) Back(save);
         if (!Any) return;
-        foreach (var p in _all)
+        // Lifts first: buttons and lamps can ride on them.
+        foreach (var p in _all.OrderBy(p => p.IsLift ? 0 : 1))
             Util.Try($"{p.Thing.Class} at {p.Thing.Where}", () =>
             {
-                if (p.IsDoor) Door(p, root);
+                if (p.IsLift) Lift(p, root);
+                else if (p.IsDoor) Door(p, root);
                 else if (p.IsButton) Button(p, root);
+                else if (p.IsBox) Box(p, root);
                 else if (p.IsLadder)
                 {
                     foreach (var w in p.Walls) World.Put(w, root);
@@ -90,9 +107,10 @@ internal static class Parts
                     Water.Add(p, root);
                 }
             });
+        Util.Try("The lamps in the lifts", () => Lights.Ride(Lifts.Under));
         int N(Func<Part, bool> what) => _all.Count(what);
-        Plugin.L.LogInfo($"Parts that work: {N(p => p.IsDoor)} doors, {N(p => p.IsButton)} buttons, {N(p => p.IsLadder)} ladders, {N(p => p.IsWater)} waters, {N(p => p.IsTrigger)} triggers.");
-        var strange = _all.Where(p => !p.IsDoor && !p.IsButton && !p.IsLadder && !p.IsWater && !p.IsTrigger).Select(p => p.Thing.Class).Distinct().ToList();
+        Plugin.L.LogInfo($"Parts that work: {N(p => p.IsDoor)} doors, {N(p => p.IsButton)} buttons, {N(p => p.Key is not null)} of both with a key, {N(p => p.IsLift)} lifts, {N(p => p.IsBox)} containers, {N(p => p.IsLadder)} ladders, {N(p => p.IsWater)} waters, {N(p => p.IsTrigger)} triggers.");
+        var strange = _all.Where(p => !p.IsDoor && !p.IsButton && !p.IsLift && !p.IsBox && !p.IsLadder && !p.IsWater && !p.IsTrigger && !p.IsMusic).Select(p => p.Thing.Class).Distinct().ToList();
         if (strange.Count > 0) Plugin.L.LogInfo($"{level.Entry.Name}: triggers the mod doesn't know do nothing: {string.Join(", ", strange)}.");
     }
 
@@ -107,6 +125,7 @@ internal static class Parts
             var k = new PartKept { Done = p.Done, Inside = p.Inside, Fire = p.FireAt < 0f ? -1f : Math.Max(0f, p.FireAt - now), Next = Math.Max(0f, p.Next - now) };
             if (Util.Alive(p.Door)) (k.Open, k.Locked, k.Closing) = (p.Door.open, p.Door.locked, p.Door.autoclose);
             save.Parts[_names[p]] = k;
+            if (Lifts.Keep(p) is { } lift) save.Lifts[_names[p]] = lift;
         }
     }
 
@@ -125,10 +144,10 @@ internal static class Parts
             p.FireAt = k.Fire < 0f ? -1f : now + k.Fire;
             p.Next = now + k.Next;
         }
-        // NPCs and items that a trigger or a talk has called don't come a second time.
+        // NPCs, items and furniture that a trigger or a talk has called don't come a second time.
         foreach (var (t, name) in Things.Names(_level))
             if (t.Text("targetname").Length > 0 && save.Things.ContainsKey(name)) Came.Add(t);
-        Plugin.L.LogInfo($"From the save: {back} of {_all.Count} doors, buttons and triggers, {Came.Count} NPCs and items already called.");
+        Plugin.L.LogInfo($"From the save: {back} of {_all.Count} doors, buttons and triggers, {Came.Count} NPCs, items and furniture already called.");
     }
 
     // ------------------------------------------------------------------ doors and buttons
@@ -176,7 +195,7 @@ internal static class Parts
     }
 
     /// <summary>What makes the use key work on it, and the name the game shows.</summary>
-    private static Interaction Usable(GameObject go, string name)
+    public static Interaction Usable(GameObject go, string name)
     {
         var f = go.AddComponent<frob>();
         f.Fullname = name;
@@ -185,6 +204,69 @@ internal static class Parts
         f.frobRange = 2.5f; // as the game's own doors
         f.DetailedDescriptionRange = 2.5f;
         return go.AddComponent<Interaction>();
+    }
+
+    private static void Lift(Part p, Transform root)
+    {
+        LiftKept was = null;
+        Saves.Kept?.Lifts.TryGetValue(_names[p], out was);
+        var go = Leaf(p, Lifts.Add(p, root, was), "Lift");
+        go.AddComponent<FootstepEmitter>().assignedSound = Surfaces.Of(p.Walls);
+        Lifts.Ready(p, go);
+    }
+
+    /// <summary>The item in "key", which a locked door or a button needs. The editors write 0 for none.</summary>
+    private static void Key(Part p)
+    {
+        string key = p.Thing.Text("key");
+        if (key.Length == 0 || key == "0") return;
+        p.Key = Things.ItemNamed(key);
+        if (p.Key is not null) return;
+        Plugin.L.LogWarning($"{_level.Entry.Name}: the {p.Thing.Class} at {p.Thing.Where} needs the item '{key}', which isn't there, so nobody can open it with that.");
+        p.Key = (key, key);
+    }
+
+    /// <summary>Has she the key for it? The game asks in every frame she looks at it.</summary>
+    private static bool Fits(Part p, bool now)
+    {
+        if (p.Key is not { } key || Hacks.Open(p.Thing)) return true;
+        if (!now && Time.time < p.LookAt) return p.HasKey;
+        p.LookAt = Time.time + 0.3f;
+        return p.HasKey = Supplies.Has(key);
+    }
+
+    /// <summary>A locked door she has the key for: the game shall say that it can be opened, not that it's locked.</summary>
+    public static doorScript Opens(Interaction seen) =>
+        Locked.TryGetValue(seen.Pointer, out var p) && Util.Alive(p.Door) && p.Door.locked && Fits(p, false) ? p.Door : null;
+
+    /// <summary>The use key on something, before the game does its part. With the right key a door isn't locked any more, and the game opens it.</summary>
+    public static void Using(Interaction used)
+    {
+        // A button to hack that has a key as well: with that in her pocket there's no hacking.
+        if (Buttons.TryGetValue(used.Pointer, out var b) && b.Key is not null && Hacks.Shut(b.Thing) && Fits(b, true)) Hacks.Let(b.Thing);
+        if (!Locked.TryGetValue(used.Pointer, out var p) || !Util.Alive(p.Door) || !p.Door.locked) return;
+        if (!Fits(p, true)) { Needs(p); return; }
+        p.Door.unlockdoor();
+        if (Util.Alive(p.Block)) p.Block.enabled = false;
+        Sounds.Play(p.Thing.At, 0.7f, "click1", "gunclick", "WEAPON CLICK Reload Mechanism 01");
+        Plugin.L.LogInfo($"She has unlocked the door at {p.Thing.Where} with '{p.Key?.Name}'.");
+    }
+
+    private static void Needs(Part p)
+    {
+        Say($"Locked. It needs: {p.Key?.Name}");
+        Plugin.L.LogInfo($"She lacks '{p.Key?.Name}' for the {(p.IsDoor ? "door" : "button")} at {p.Thing.Where}.");
+    }
+
+    private static NavMeshObstacle Block(GameObject go, DoorShape s)
+    {
+        var block = go.AddComponent<NavMeshObstacle>();
+        block.shape = NavMeshObstacleShape.Box;
+        block.center = new Vector3((s.Min[0] + s.Max[0]) / 2, (s.Min[1] + s.Max[1]) / 2, (s.Min[2] + s.Max[2]) / 2);
+        block.size = new Vector3(s.Max[0] - s.Min[0], s.Max[1] - s.Min[1], s.Max[2] - s.Min[2]);
+        block.carving = true;
+        block.carveOnlyStationary = true;
+        return block;
     }
 
     private static void Door(Part p, Transform root)
@@ -196,16 +278,13 @@ internal static class Parts
         sound.spatialBlend = 1f;
         sound.minDistance = 5f;
         sound.maxDistance = 60f;
-        sound.clip = Sounds.Find("Creepy Door, Fast Metal Creak_02", "Creepy Door, Metal,Door,Medium,Impact_02", "DOORMID");
+        string own = p.Thing.Text("sound");
+        sound.clip = (own.Length > 0 ? Music.Clip(_level, own) : null) ?? Sounds.Find("Creepy Door, Fast Metal Creak_02", "Creepy Door, Metal,Door,Medium,Impact_02", "DOORMID");
 
-        var block = go.AddComponent<NavMeshObstacle>();
-        block.shape = NavMeshObstacleShape.Box;
-        block.center = new Vector3((s.Min[0] + s.Max[0]) / 2, (s.Min[1] + s.Max[1]) / 2, (s.Min[2] + s.Max[2]) / 2);
-        block.size = new Vector3(s.Max[0] - s.Min[0], s.Max[1] - s.Min[1], s.Max[2] - s.Min[2]);
-        block.carving = true;
-        block.carveOnlyStationary = true;
+        var block = Block(go, s);
         // NPCs only walk around a door they can't open. The game sees to that later on, now and then.
-        bool open = p.Was?.Open ?? p.Thing.On("open", false), locked = p.Was?.Locked ?? p.Thing.On("locked", false);
+        Key(p);
+        bool open = p.Was?.Open ?? p.Thing.On("open", false), locked = p.Was?.Locked ?? (p.Thing.On("locked", false) || p.Key is not null && !open);
         block.enabled = locked && !open;
         p.Block = block;
         var d = go.AddComponent<doorScript>();
@@ -219,25 +298,53 @@ internal static class Parts
         d.openpercent = open ? 1f : 0f;
         p.Door = d;
         p.WasOpen = open && p.Was is not { Closing: true }; // if it was about to shut by itself, it still is
-        Usable(go, "Door");
+        var use = Usable(go, "Door");
+        if (p.Key is not null) Locked[use.Pointer] = p;
         go.AddComponent<FootstepEmitter>().assignedSound = Surfaces.Of(p.Walls);
     }
 
     private static void Button(Part p, Transform root)
     {
-        var go = Leaf(p, root, "Button");
+        Key(p);
+        string lift = p.Thing.Text("lift");
+        var on = Lifts.Under(lift);
+        if (lift.Length > 0 && on is null) Plugin.L.LogWarning($"{_level.Entry.Name}: the button at {p.Thing.Where} rides on the lift '{lift}', which isn't there.");
+        var go = Leaf(p, on ?? root, "Button");
         var use = Usable(go, "Button");
         use.customInteractionName = p.Thing.Text("text", "press the button");
         Buttons[use.Pointer] = p;
+        if (Hacks.Wanted(p.Thing)) Hacks.Add(p.Thing, _names[p], go, true, () => Press(p));
+    }
+
+    /// <summary>Something to search or buy from, drawn from blocks. NPCs walk around it.</summary>
+    private static void Box(Part p, Transform root)
+    {
+        var go = Leaf(p, root, "Container");
+        go.AddComponent<FootstepEmitter>().assignedSound = Surfaces.Of(p.Walls);
+        Block(go, p.Shape);
+        Boxes.Drawn(p.Thing, _names[p], go);
     }
 
     /// <summary>The use key on something of the game's kind: is it one of our buttons?</summary>
     public static void Used(Interaction used)
     {
         if (!Buttons.TryGetValue(used.Pointer, out var p) || p.Done || Time.time < p.Next) return;
+        // The game has its hacking window up by now, unless she's locked out.
+        if (Hacks.Shut(p.Thing) && !(p.Key is not null && Hacks.Out(p.Thing))) return;
+        if (!Fits(p, true))
+        {
+            p.Next = Time.time + 0.3f;
+            Needs(p);
+            return;
+        }
+        Press(p);
+    }
+
+    private static void Press(Part p)
+    {
         p.Next = Time.time + Math.Max(0.3f, p.Thing.Num("wait", 0.5f));
         if (p.Thing.Num("wait", 0.5f) < 0f) p.Done = true;
-        Sounds.Play(p.Thing.At, 0.7f, "click1", "gunclick", "WEAPON CLICK Reload Mechanism 01");
+        Sounds.Play(Util.Alive(p.Hangs) ? p.Hangs.position : p.Thing.At, 0.7f, "click1", "gunclick", "WEAPON CLICK Reload Mechanism 01");
         p.FireAt = Time.time + Math.Max(0f, p.Thing.Num("delay", 0f));
     }
 
@@ -261,8 +368,9 @@ internal static class Parts
             if (p.FireAt < 0f || now < p.FireAt) continue;
             p.FireAt = -1f;
             Say(p.Thing.Text("message"));
-            Fire(p.Thing.Text("target"), p.IsButton);
+            Fire(p.Thing.Text("target"), p);
         }
+        Lifts.Alone(player);
         Water.Tick();
     }
 
@@ -304,6 +412,7 @@ internal static class Parts
         {
             p.Done = true;
             string map = p.Thing.Text("map");
+            if (map.Length == 0) { Session.Leave(); return; }
             var to = Maps.Find().Find(m => m.Name.Equals(map, StringComparison.OrdinalIgnoreCase));
             if (to is null)
             {
@@ -322,7 +431,7 @@ internal static class Parts
     private static void Teleport(Part p)
     {
         string target = p.Thing.Text("target");
-        var to = target.Length == 0 ? null : _level.Things.Find(t => !t.Is("npc") && !t.Is("item") && Named(t, target));
+        var to = target.Length == 0 ? null : _level.Things.Find(t => !t.Comes && Named(t, target));
         if (to is null)
         {
             Plugin.L.LogWarning($"{_level.Entry.Name}: the teleport at {p.Thing.Where} leads to '{target}', which isn't there.");
@@ -338,15 +447,20 @@ internal static class Parts
         Plugin.L.LogInfo($"Teleported her to '{target}'.");
     }
 
-    private static bool Named(Thing t, string name) => string.Equals(t.Text("targetname"), name, StringComparison.OrdinalIgnoreCase);
+    public static bool Named(Thing t, string name) => string.Equals(t.Text("targetname"), name, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>What a talk sets off. Like a trigger, it only opens doors.</summary>
-    public static void SetOff(string target) => Fire(target, false);
+    /// <summary>What a talk, a dead NPC or a taken item sets off. Like a trigger, it only opens doors and starts sounds.</summary>
+    public static void SetOff(string target) => Fire(target, null);
 
-    /// <summary>Opens the doors of this name and brings in the NPCs and items of this name. A button also closes doors again.</summary>
-    private static void Fire(string target, bool button)
+    /// <summary>
+    /// Opens the doors of this name, sends its lifts, switches its lamps, brings in its NPCs, items and furniture and plays
+    /// its songs and sounds. A button also closes doors and switches sounds off again. <paramref name="by"/>: the button or
+    /// trigger, or null.
+    /// </summary>
+    private static void Fire(string target, Part by)
     {
         if (target.Length == 0) return;
+        bool button = by is { IsButton: true };
         int doors = 0;
         foreach (var p in _all)
         {
@@ -356,10 +470,13 @@ internal static class Parts
             if (Util.Alive(p.Block)) p.Block.enabled = false;
             if (button || !p.Door.open) p.Door.OpenDoor();
         }
-        var come = _level.Things.Where(t => (t.Is("npc") || t.Is("item")) && Named(t, target) && Came.Add(t)).ToList();
+        int lifts = Lifts.SetOff(target, by), lamps = Lights.SetOff(target);
+        var come = _level.Things.Where(t => t.Comes && Named(t, target) && Came.Add(t)).ToList();
         if (come.Count > 0) _arrive?.Invoke(come);
-        Plugin.L.LogInfo($"'{target}' set off: {doors} doors, {come.Count} NPCs and items.");
-        if (doors == 0 && !_level.Things.Exists(t => Named(t, target))) Plugin.L.LogWarning($"{_level.Entry.Name}: nothing is called '{target}'.");
+        int sounds = Music.SetOff(target, button); // after the NPCs: a song may last as long as they live
+        Plugin.L.LogInfo($"'{target}' set off: {doors} doors, {lifts} lifts, {lamps} lamps, {come.Count} NPCs, items and furniture, {sounds} songs and sounds.");
+        Journal.SetOff(target);
+        if (doors + lifts == 0 && !Journal.Waits(target) && !_level.Things.Exists(t => Named(t, target))) Plugin.L.LogWarning($"{_level.Entry.Name}: nothing is called '{target}'.");
     }
 
     /// <summary>A line of text where the game says that it has saved.</summary>
@@ -377,17 +494,31 @@ internal static class Sounds
 
     public static void Clear() => Known.Clear();
 
+    private static void Look()
+    {
+        foreach (var o in Resources.FindObjectsOfTypeAll(Il2CppType.Of<AudioClip>()))
+        {
+            var c = o?.TryCast<AudioClip>();
+            if (Util.Alive(c)) Known.TryAdd(c.name, c);
+        }
+    }
+
     public static AudioClip Find(params string[] names)
     {
-        if (Known.Count == 0)
-            foreach (var o in Resources.FindObjectsOfTypeAll(Il2CppType.Of<AudioClip>()))
-            {
-                var c = o?.TryCast<AudioClip>();
-                if (Util.Alive(c)) Known.TryAdd(c.name, c);
-            }
+        if (Known.Count == 0) Look();
         foreach (var n in names)
             if (Known.TryGetValue(n, out var c) && Util.Alive(c)) return c;
         Plugin.L.LogInfo($"Sound: none of {string.Join(", ", names)} is loaded.");
+        return null;
+    }
+
+    /// <summary>One of the game's own by its name, or null.</summary>
+    public static AudioClip Own(string name)
+    {
+        if (Known.Count == 0) Look();
+        if (Known.TryGetValue(name, out var c) && Util.Alive(c)) return c;
+        foreach (var (n, o) in Known)
+            if (n.Trim().Equals(name, StringComparison.OrdinalIgnoreCase) && Util.Alive(o)) return o;
         return null;
     }
 

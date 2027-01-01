@@ -12,8 +12,15 @@ internal sealed class Thing
     public Dictionary<string, string> Keys = new(StringComparer.OrdinalIgnoreCase);
     public Vector3 At;
     public float Yaw;
+    /// <summary>Tipped forward and to its left, for models and furniture.</summary>
+    public float Pitch, Roll;
     /// <summary>Where it walks (a model map gives them right away, a .map by names: see <see cref="Things.Route"/>).</summary>
     public List<Vector3> Route;
+
+    public Quaternion Turn => Quaternion.Euler(Pitch, Yaw, Roll);
+
+    /// <summary>With a name it only comes when a button, trigger or talk calls it.</summary>
+    public bool Comes => Is("npc") || Is("item") || Is("furniture") || Is("note");
 
     public bool Is(string c) => string.Equals(Class, c, StringComparison.OrdinalIgnoreCase);
     public string Text(string key, string or = "") => Keys.TryGetValue(key, out var v) && v.Trim().Length > 0 ? v.Trim() : or;
@@ -38,12 +45,19 @@ internal sealed class Thing
     {
         var p = Mesher.Place(e.Origin, unitsPerMetre);
         var angles = e.Nums("angles", 3); // pitch yaw roll, as Quake 3 and Half-Life have it
-        return new Thing
+        var t = new Thing
         {
             Class = e.Class,
             Keys = e.Keys,
             At = new Vector3(p[0], p[1], p[2]),
             Yaw = -(float)(e.Has("angle") || angles is null ? e.Num("angle", 0) : angles[1])
         };
+        if (angles is not null && (t.Is("model") || t.Is("furniture")))
+        {
+            t.Pitch = (float)angles[0];
+            t.Yaw = -(float)angles[1];
+            t.Roll = -(float)angles[2];
+        }
+        return t;
     }
 }

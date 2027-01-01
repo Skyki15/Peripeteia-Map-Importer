@@ -18,13 +18,19 @@ internal static class Talks
     private static Diags _diags;
     private static string _map;
     private static readonly Dictionary<IntPtr, TalkLine> Talkers = new(); // by their NPCConversation
+    private static readonly Dictionary<IntPtr, Thing> Who = new(); // the same ones, as the map has them
+    private static Thing _with; // the one she talks to
     private static bool _talking;
 
     // What she can answer to each line right now, and all she could ever answer to it. The game knows them by their
     // number in the list it's given, so the list only has those that are shown.
     private static readonly List<List<TalkAnswer>> Shown = new();
-    private static readonly List<(DialogueNode Node, List<Comment> All)> Hers = new();
-    private static readonly HashSet<TalkLine> Heard = new();
+    private static readonly List<(DialogueNode Says, DialogueNode Node, List<Comment> All)> Hers = new();
+    // Which line an answer leads to right now, where several have that name.
+    private static readonly Dictionary<TalkAnswer, TalkLine> Leads = new();
+    private static readonly HashSet<string> Heard = new(StringComparer.OrdinalIgnoreCase);
+    private static TalkLine _next; // the line that is about to be said
+    private static readonly Dictionary<string, (string Prefab, string Name)?> Kinds = new(StringComparer.OrdinalIgnoreCase); // the items she can hand over
     private static int _number = -1; // the answer she's giving, counted among all of its line
 
     // The same NPCs by their EnemyController, and whether the map has any at all.
@@ -44,11 +50,16 @@ internal static class Talks
         _lines = new();
         _map = null;
         Talkers.Clear();
+        Who.Clear();
+        _with = null;
         Peaceful.Clear();
         Told.Clear();
         Shown.Clear();
         Hers.Clear();
+        Leads.Clear();
+        Kinds.Clear();
         Heard.Clear();
+        _next = null;
         _number = -1;
         _some = false;
         if (old is not null) Util.Try("Taking the map's talks out of the game", () => { if (Find(old) is >= 0 and var i) VD.diags.RemoveAt(i); });
@@ -57,21 +68,42 @@ internal static class Talks
     public static void Read(Level level)
     {
         _map = level.Entry.Name;
-        bool Other(string name) => level.Parts.Exists(p => p.IsDoor && Same(p.Thing.Text("targetname"), name))
-                                   || level.Things.Exists(t => (t.Is("npc") || t.Is("item")) && Same(t.Text("targetname"), name));
-        _lines = TalkPlan.Read(level.Things.Where(t => t.Is("talk")), (t, key) => t.Text(key), Other, p => Plugin.L.LogWarning($"{_map}: {p}."));
+        Trade(level);
+        // What waits for a talk's own name hears of it when she hears the talk, not when an answer leads there.
+        bool Talk(string name) => level.Things.Exists(t => t.Is("talk") && Same(t.Text("targetname"), name));
+        bool Other(string name) => level.Parts.Exists(p => (p.IsDoor || p.IsLift) && Same(p.Thing.Text("targetname"), name))
+                                   || level.Things.Exists(t => (t.Comes || Music.Is(t) || t.Is("light")) && Same(t.Text("targetname"), name))
+                                   || !Talk(name) && (Journal.Waits(name) || level.Things.Exists(t => JournalPlan.Is(t.Class.ToLowerInvariant()) && Same(t.Text("targetname"), name)));
+        _lines = TalkPlan.Read(level.Things.Where(t => t.Is("talk")), (t, key) => t.Text(key), Other, p => Plugin.L.LogWarning($"{_map}: {p}."), Journal.CanHappen);
+        foreach (var l in _lines)
+            if (l.Takes.Length > 0 && !Kinds.ContainsKey(l.Takes) && (Kinds[l.Takes] = Things.ItemNamed(l.Takes)) is null)
+                Plugin.L.LogWarning($"{_map}: the talk '{l.Name}' takes the item '{l.Takes}', which isn't there, so she never has one.");
         int talkers = level.Things.Count(t => t.Is("npc") && Wants(t));
         _some = talkers > 0;
-        if (Saves.Kept is { } save) Heard.UnionWith(_lines.Where(l => save.Heard.Contains(l.Name)));
-        int choosy = _lines.Count(Choosy);
+        if (Saves.Kept is { } save) Heard.UnionWith(_lines.Select(l => l.Name).Where(save.Heard.Contains));
+        int choosy = _lines.Count(Choosy), several = _lines.Count(l => l.Ways.Count > 1 && l.Ways[0] == l);
         if (_lines.Count > 0 || talkers > 0)
-            Plugin.L.LogInfo($"Talks: {_lines.Count} lines, {talkers} NPCs that talk{(choosy > 0 ? $", {choosy} lines with answers that need something, {Heard.Count} heard before" : "")}.");
+            Plugin.L.LogInfo($"Talks: {_lines.Count} lines, {talkers} NPCs that talk{(choosy > 0 ? $", {choosy} lines with answers that need something" : "")}{(several > 0 ? $", {several} said in different ways" : "")}{(Heard.Count > 0 ? $", {Heard.Count} heard before" : "")}.");
         if (_lines.Count > 0) _diags = Build(_lines);
     }
 
-    public static void Keep(Kept save) => save.Heard.UnionWith(Heard.Select(l => l.Name));
+    /// <summary>Who sells something, but has no talk in the map, gets a short one: buying begins with talking, as in the game.</summary>
+    private static void Trade(Level level)
+    {
+        const string name = "(trade)";
+        var those = level.Things.Where(t => Boxes.Sells(t) && !Wants(t)).ToList();
+        if (those.Count == 0) return;
+        foreach (var t in those) t.Keys["talk"] = name;
+        level.Things.Add(new Thing
+        {
+            Class = "talk",
+            Keys = new(StringComparer.OrdinalIgnoreCase) { ["targetname"] = name, ["text"] = "What do you need?", ["answer1"] = "Show me what you have.", ["target1"] = TalkPlan.Shop, ["answer2"] = TalkPlan.Leave }
+        });
+    }
 
-    private static bool Choosy(TalkLine line) => line.Answers.Exists(a => a.Needs is not null);
+    public static void Keep(Kept save) => save.Heard.UnionWith(Heard);
+
+    private static bool Choosy(TalkLine line) => line.Answers.Exists(a => a.Choosy);
 
     /// <summary>The lines as the game has its dialogues: what an NPC says is one node, what she can answer the next.</summary>
     private static Diags Build(List<TalkLine> lines)
@@ -87,7 +119,7 @@ internal static class Talks
             Add(says[i], lines[i].Text, answers);
             foreach (var a in lines[i].Answers) Add(answers, a.Text, a.Next is null ? null : says[lines.IndexOf(a.Next)]);
             Shown.Add(lines[i].Answers);
-            Hers.Add((answers, Enumerable.Range(0, lines[i].Answers.Count).Select(n => answers.comment[n]).ToList()));
+            Hers.Add((says[i], answers, Enumerable.Range(0, lines[i].Answers.Count).Select(n => answers.comment[n]).ToList()));
             d.playerNodes.Add(says[i]);
             d.playerNodes.Add(answers);
         }
@@ -121,7 +153,7 @@ internal static class Talks
         lines.diags = names;
         lines.assignedIndex = 0;
         lines.assignedDialogue = Dialogue;
-        lines.overrideStartNode = at * 2;
+        lines.overrideStartNode = at * 2; // or another one of that name, see Before
         lines.preload = false;
 
         string name = Name(t, ec, f);
@@ -135,6 +167,7 @@ internal static class Talks
         ec.friendly = true;
         use.convo = talk;
         Talkers[talk.Pointer] = _lines[at];
+        Who[talk.Pointer] = t;
         Peaceful.Add(ec.Pointer);
     }
 
@@ -183,7 +216,27 @@ internal static class Talks
         _talking = Ours;
         if (_diags is null || !Talkers.TryGetValue(who.Pointer, out var first)) return;
         Ready();
-        if (!_talking) Choose(first);
+        if (_talking) return;
+        _next = Pick(first, null);
+        who.assign.overrideStartNode = _lines.IndexOf(_next) * 2;
+        Choose(_next);
+    }
+
+    private static bool Has(string name) => Heard.Contains(name) || Journal.Happened(name);
+
+    /// <summary>What is said under this name now, by what has happened.</summary>
+    private static TalkLine Pick(TalkLine line, TalkAnswer by)
+    {
+        if (TalkPlan.Now(line, Has, by, n => Got(n, null)) is { } now) return now;
+        Plugin.L.LogWarning($"{_map}: no talk called '{line.Name}' fits what has happened, so the first one is said. One of them should have neither needs nor unless.");
+        return TalkPlan.Else(line);
+    }
+
+    /// <summary>Has she such an item to give away, once this line is said, which may take one itself?</summary>
+    private static bool Got(string item, TalkLine now)
+    {
+        if (Kinds.GetValueOrDefault(item) is not { } kind) return false;
+        return Supplies.OnHer(kind, true).Count > (now is not null && Kinds.GetValueOrDefault(now.Takes) == kind ? 1 : 0);
     }
 
     private static void Ready()
@@ -194,20 +247,50 @@ internal static class Talks
         _diags.loaded = true; // nothing the game would have to read from a file
     }
 
-    /// <summary>Works out what she can answer now that she hears this line. True if that has changed anywhere.</summary>
+    /// <summary>Works out what she can answer to each line, and where that leads. True if it has changed anywhere.</summary>
+    /// <param name="now">The line she is about to hear: what comes with it counts already (null: none).</param>
     private static bool Choose(TalkLine now)
     {
+        bool Happened(string name) => Has(name) || now is not null && (Same(name, now.Name) || Same(name, now.SetsOff));
         bool changed = false;
+        bool Item(string item) => Got(item, now);
         for (int i = 0; i < _lines.Count; i++)
         {
+            foreach (var a in _lines[i].Answers)
+                if (a.Next is { Ways.Count: > 1 }) changed |= Lead(i, a, TalkPlan.Now(a.Next, Happened, null, Item) ?? TalkPlan.Else(a.Next));
             if (!Choosy(_lines[i])) continue;
-            var shown = TalkPlan.Shown(_lines[i], l => l == now || Heard.Contains(l));
+            var shown = TalkPlan.Shown(_lines[i], Happened, Item);
             if (shown.SequenceEqual(Shown[i])) continue;
             Shown[i] = shown;
             Offer(i, shown);
             changed = true;
         }
         return changed;
+    }
+
+    /// <summary>Lets this answer of a line lead to another one. False if it does already.</summary>
+    private static bool Lead(int line, TalkAnswer a, TalkLine to)
+    {
+        if (Leads.GetValueOrDefault(a, a.Next) == to) return false;
+        Leads[a] = to;
+        Hers[line].All[_lines[line].Answers.IndexOf(a)].outNode = Hers[_lines.IndexOf(to)].Says;
+        return true;
+    }
+
+    /// <summary>
+    /// The game has worked out which answers end each talk: Esc gives the first of them for her. Buying something isn't
+    /// leaving, so those that open a shop are none of them.
+    /// </summary>
+    private static void WaysOut(UIConversationPanel panel)
+    {
+        if (!Util.Alive(panel) || panel.exitOptions is not { } ways) return;
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            if (!Shown[i].Exists(a => a.Shop) || !ways.ContainsKey(i * 2 + 1)) continue;
+            var those = ways[i * 2 + 1];
+            for (int n = 0; n < Shown[i].Count; n++)
+                if (Shown[i][n].Shop) those.Remove(n);
+        }
     }
 
     private static void Offer(int line, List<TalkAnswer> answers)
@@ -240,7 +323,12 @@ internal static class Talks
     public static void Begun(NPCConversation who)
     {
         if (_talking || !Talkers.TryGetValue(who.Pointer, out var first)) return;
-        if (Ours) Said(first);
+        if (Ours)
+        {
+            _with = Who.GetValueOrDefault(who.Pointer);
+            Util.Try("The ways out of a talk", () => WaysOut(GameObjects.Instance.convoPanel));
+            Said(_next ?? first);
+        }
         else Plugin.L.LogInfo($"Talk: '{who.NPCName}' doesn't want to talk right now.");
     }
 
@@ -253,24 +341,36 @@ internal static class Talks
         if (line >= _lines.Count || number >= Shown[line].Count) return null;
         var a = Shown[line][number];
         _number = _lines[line].Answers.IndexOf(a);
-        // The game knows by their numbers, too, which answers Esc may give for her.
-        if (a.Next is not null && Choose(a.Next)) panel.cacheExitPaths();
+        _next = a.Next is null ? null : Pick(a.Next, a);
+        if (_next is not null) Lead(line, a, _next);
         return a;
     }
 
-    public static void Answered(TalkAnswer a)
+    /// <summary>
+    /// The game has gone on to the next line, but shows nothing of it yet. Only now other answers may be shown than
+    /// before: the game knows hers by its number.
+    /// </summary>
+    public static void Answered(UIConversationPanel panel, TalkAnswer a)
     {
         _number = -1;
         Plugin.L.LogInfo($"Talk: she answers \"{a.Text}\"{(a.Next is null ? ", the end" : "")}.");
         Parts.SetOff(a.SetsOff);
-        if (a.Next is not null) Said(a.Next);
+        if (a.Shop) Boxes.Buy(_with, panel);
+        if (a.Next is null) return;
+        Said(_next ?? a.Next);
+        // Which answers Esc may give for her goes by their numbers, too.
+        if (!Choose(null)) return;
+        panel.cacheExitPaths();
+        WaysOut(panel);
     }
 
     private static void Said(TalkLine line)
     {
-        Heard.Add(line);
+        Heard.Add(line.Name);
+        if (Kinds.GetValueOrDefault(line.Takes) is { } kind) Util.Try("Handing over an item", () => Journal.Give(kind));
+        Journal.Heard(line.Name);
         int all = line.Answers.Count(a => !a.Spare), shown = Shown[_lines.IndexOf(line)].Count(a => !a.Spare);
-        Plugin.L.LogInfo($"Talk: '{line.Name}'{(shown < all ? $", with {shown} of its {all} answers" : "")}.");
+        Plugin.L.LogInfo($"Talk: '{line.Name}'{(line.Ways.Count > 1 ? $", way {line.Ways.IndexOf(line) + 1} of {line.Ways.Count}" : "")}{(shown < all ? $", with {shown} of its {all} answers" : "")}.");
         Parts.SetOff(line.SetsOff);
     }
 

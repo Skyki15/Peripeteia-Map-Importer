@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace MapImporter;
 
-/// <summary>Places the player, NPCs and items.</summary>
+/// <summary>Places the player, NPCs and items (furniture: see <see cref="Furniture"/>).</summary>
 internal static class Things
 {
     // Her body is a capsule two metres high with its middle at her own position.
@@ -32,7 +32,7 @@ internal static class Things
     /// <summary>Where her middle is if she stands on the floor under this point.</summary>
     public static Vector3 Stand(Vector3 p)
     {
-        if (Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 4f, 1, QueryTriggerInteraction.Ignore))
+        if (Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 4f, Util.Ground, QueryTriggerInteraction.Ignore))
             p.y = floor.point.y + HalfHeight;
         return p;
     }
@@ -61,12 +61,23 @@ internal static class Things
 
     // ------------------------------------------------------------------ saving
 
-    /// <summary>The NPCs and items of the map that are in the level, and what they are there (null: gone since).</summary>
+    /// <summary>The NPCs, items and furniture of the map that are in the level, and what they are there (null: gone since).</summary>
     public static readonly List<(Thing Thing, GameObject Go)> Placed = new();
 
-    /// <summary>Every NPC and item the map has, with its name in a save.</summary>
+    public static void Clear()
+    {
+        Placed.Clear();
+        Walkers.Clear();
+        Kinds.Clear();
+        _items = null;
+    }
+
+    /// <summary>Every NPC, item and piece of furniture the map has, with its name in a save.</summary>
     public static Dictionary<Thing, string> Names(Level level) =>
-        Kept.Names(level.Things.Where(t => t.Is("npc") || t.Is("item")), t => ($"{t.Class} {t.Text("name")}", t.At.x, t.At.y, t.At.z));
+        Kept.Names(level.Things.Where(t => t.Comes), t => ($"{t.Class} {t.Text("name")}", t.At.x, t.At.y, t.At.z));
+
+    /// <summary>This NPC is dead, or gone altogether.</summary>
+    public static bool Dead(GameObject npc) => !Util.Alive(npc) || npc.GetComponentInChildren<HealthScript>(true) is { dead: true };
 
     /// <summary>Which of them the game has saved, and under which number.</summary>
     public static void Keep(Kept save, Level level)
@@ -79,6 +90,7 @@ internal static class Things
             if (Util.Alive(ec) && ec.squadHatesPlayer && !Hostile(t)) save.Angry.Add(names[t]);
             var s = go.GetComponent<SaveSystemComponent>();
             save.Things[names[t]] = Util.Alive(s) ? (Fate.Saved, s.instanceID) : (Fate.Again, 0);
+            if (Util.Alive(s) && t.Is("furniture")) save.Places[names[t]] = Furniture.Place(go);
         }
     }
 
@@ -93,12 +105,18 @@ internal static class Things
         var there = new Dictionary<int, GameObject>();
         foreach (var s in Object.FindObjectsOfType<SaveSystemComponent>(true)) there[s.instanceID] = s.gameObject;
         var again = new List<Thing>();
+        var pieces = new List<(Thing, string, GameObject)>();
         int back = 0, walkers = 0, missing = 0;
         foreach (var (t, name) in Names(level))
         {
-            if (!save.Things.TryGetValue(name, out var k)) continue;
-            if (k.Fate == Fate.Again) { again.Add(t); continue; }
+            if (!save.Things.TryGetValue(name, out var k))
+            {
+                if (t.Is("note") && t.Text("targetname").Length == 0) again.Add(t); // the map has got it since
+                continue;
+            }
             var go = k.Fate == Fate.Saved && there.TryGetValue(k.Id, out var found) ? found : null;
+            // Furniture the game hasn't brought back stands where the map has it.
+            if (k.Fate == Fate.Again || go is null && k.Fate == Fate.Saved && t.Is("furniture")) { again.Add(t); continue; }
             Placed.Add((t, go));
             if (go is null)
             {
@@ -106,9 +124,11 @@ internal static class Things
                 continue;
             }
             back++;
+            if (t.Is("furniture")) pieces.Add((t, name, go));
             if (!t.Is("npc")) continue;
             var ec = go.GetComponentInChildren<EnemyController>(true);
             if (!Util.Alive(ec)) continue;
+            if (!Dead(go)) Util.Try("An NPC's squad", () => Squads.Join(t, go, ec));
             Util.Try("An NPC's walk", () =>
             {
                 if (!Walk(level, t, ec, root)) return;
@@ -118,12 +138,16 @@ internal static class Things
             if (Hostile(t) || save.Angry.Contains(name)) hostile.Add(ec);
             else if (go.GetComponentInChildren<HealthScript>(true) is not { dead: true }) Util.Try("An NPC's talk", () => Talks.Give(t, ec));
         }
-        Plugin.L.LogInfo($"NPCs and items from the save: {back} are back, {missing} missing, {walkers} with a patrol, {hostile.Count} hostile, {again.Count} placed again.");
+        Plugin.L.LogInfo($"NPCs, items and furniture from the save: {back} are back, {missing} missing, {walkers} with a patrol, {hostile.Count} hostile, {again.Count} placed again.");
+        Furniture.Back(pieces, save, root);
         if (again.Count > 0)
         {
+            Furniture.Put(level, again, root);
+            Papers.Put(level, again, root);
             PutItems(level, again);
             hostile.AddRange(PutNpcs(level, again, root));
         }
+        Util.Try("The containers", () => Boxes.Restore(there));
         return hostile;
     }
 
@@ -151,11 +175,21 @@ internal static class Things
         return list.OrderBy(k => k.Prefab, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>NPCs and items with a name come when a button or trigger calls that name, all others are there from the start.</summary>
+    /// <summary>The sizes of the map's NPCs, as Unity numbers them: people, tanks...</summary>
+    public static List<int> Sizes(Level level)
+    {
+        var kinds = Npcs();
+        var sizes = new List<int>();
+        foreach (var name in level.Things.Where(t => t.Is("npc")).Select(t => t.Text("name", "Basic Rifleman")).Distinct())
+            if (Pick(kinds, name, k => k.Prefab, k => k.Name)?.Source.GetComponentInChildren<NavMeshAgent>(true) is { } agent) sizes.Add(agent.agentTypeID);
+        return sizes;
+    }
+
+    /// <summary>NPCs, items and furniture with a name come when a button or trigger calls that name, all others are there from the start.</summary>
     public static List<Thing> AtOnce(Level level) => level.Things.Where(t => t.Text("targetname").Length == 0).ToList();
 
     /// <summary>Does the map have it attack her? One that talks doesn't, whatever else is set: the editors write "hostile" by themselves.</summary>
-    private static bool Hostile(Thing npc) => npc.On("hostile", true) && !Talks.Wants(npc);
+    public static bool Hostile(Thing npc) => npc.On("hostile", true) && !Talks.Wants(npc);
 
     /// <summary>Places the NPCs among these things. The hostile ones are handed back: they turn on her once they have started.</summary>
     public static List<EnemyController> PutNpcs(Level level, List<Thing> things, Transform root)
@@ -186,14 +220,18 @@ internal static class Things
                 Placed.Add((t, go));
                 // Set before it starts: without points of its own the game makes the place it stands on its only one.
                 if (Util.Alive(ec) && Walk(level, t, ec, root)) walkers++;
+                Util.Try("An NPC's squad", () => Squads.Join(t, go, ec));
                 Util.Try("An NPC's talk", () => Talks.Give(t, ec));
+                Util.Try("What an NPC carries", () => Boxes.Pockets(t, ec));
+                Util.Try("What an NPC sells", () => Boxes.Come(t, go));
                 if (!go.activeSelf) go.SetActive(true);
                 put++;
-                if (Hostile(t) && Util.Alive(ec)) hostile.Add(ec);
+                if ((Hostile(t) || Squads.Angry(t)) && Util.Alive(ec)) hostile.Add(ec);
             }
             catch (Exception e) { Util.Warn("npc " + name, e); }
         }
         Plugin.L.LogInfo($"NPCs: {put} of {wanted.Count} placed, {hostile.Count} of them hostile, {walkers} with a patrol.");
+        Squads.Tell(level.Entry.Name, wanted);
         if (unknown.Count > 0)
             Plugin.L.LogWarning($"{level.Entry.Name}: no NPC called {string.Join(", ", unknown)}. There are: {string.Join(", ", kinds.Select(k => k.Prefab))}.");
         return hostile;
@@ -213,7 +251,90 @@ internal static class Things
             nodes[i] = node.transform;
         }
         ec.PatrolNodes = nodes;
+        if (route.Count > 1) Walkers.Add(new Walker { Npc = ec });
+        Util.Try("Looking at an NPC's way", () => CanWalk(level, t, ec, nodes));
         return true;
+    }
+
+    /// <summary>Says in the log if an NPC can't get from one of its points to the next.</summary>
+    private static void CanWalk(Level level, Thing t, EnemyController ec, Il2CppReferenceArray<Transform> nodes)
+    {
+        // The ground is asked for as people walk it, not for the big ones like the tank.
+        if (nodes.Length < 2 || ec.GetComponentInChildren<NavMeshAgent>(true) is not { agentTypeID: 0 }) return;
+        var way = new NavMeshPath();
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            int to = (i + 1) % nodes.Length;
+            NavMesh.CalculatePath(nodes[i].position, nodes[to].position, NavMesh.AllAreas, way);
+            if (way.status != NavMeshPathStatus.PathComplete)
+                Plugin.L.LogWarning($"{level.Entry.Name}: '{t.Text("name")}' at {t.Where} can't walk from its patrol point {i + 1} to {to + 1}. Ways and stairs have to be about 1.5 m wide.");
+        }
+    }
+
+    private sealed class Walker
+    {
+        public EnemyController Npc;
+        public float Since;  // it has been waiting since then, 0: it's on its way
+        public int Tries;    // how often it was shown the way to this point
+        public bool Told;    // the log knows about it
+    }
+
+    private static readonly List<Walker> Walkers = new();
+    private static float _look;
+
+    /// <summary>
+    /// Sends NPCs on that would wait forever. The game counts a point as reached only for someone who was at least a metre
+    /// away from it before, so an NPC that stands on its first point from the start never sets off. And one that the game
+    /// found no way for stands still, too.
+    /// </summary>
+    public static void Tick()
+    {
+        float now = Time.time;
+        if (Walkers.Count == 0 || now < _look) return;
+        _look = now + 0.25f;
+        for (int i = Walkers.Count - 1; i >= 0; i--)
+        {
+            var w = Walkers[i];
+            if (!Util.Alive(w.Npc)) { Walkers.RemoveAt(i); continue; }
+            // A moment's wait: right after setting off, the distance is still the one of the way before.
+            if (w.Npc.status != EnemyController.AIStatus.patrolling || w.Npc.nextWaypoint) { w.Since = 0f; w.Tries = 0; }
+            else if (w.Since == 0f) w.Since = now;
+            else if (now - w.Since > 1f)
+            {
+                w.Since = 0f;
+                if (!Util.Try("Sending an NPC on", () => SendOn(w))) Walkers.RemoveAt(i);
+            }
+        }
+    }
+
+    private static void SendOn(Walker w)
+    {
+        var npc = w.Npc;
+        var nodes = npc.PatrolNodes;
+        if (nodes is null || npc.NodeNumber >= nodes.Length || !Util.Alive(nodes[npc.NodeNumber])) return;
+        var agent = npc.agent;
+        var feet = npc.transform.position + Vector3.down * (Util.Alive(agent) ? agent.baseOffset : 0.92f);
+        var way = nodes[npc.NodeNumber].position - feet;
+        bool there = way.magnitude < 1.5f;
+        if (!w.Told)
+        {
+            w.Told = true;
+            string ground = NavMesh.SamplePosition(npc.transform.position, out var near, 15f, 1)
+                ? $"{new Vector2(near.position.x - feet.x, near.position.z - feet.z).magnitude:0.00} m aside and {near.position.y - feet.y:0.00} m above its feet" : "nowhere";
+            string agents = Util.Alive(agent) ? $"on the ground {agent.isOnNavMesh}, size {agent.agentTypeID}, speed {agent.speed:0.0}" : "no agent";
+            Plugin.L.LogInfo($"'{npc.name}' waits at its patrol point {npc.NodeNumber + 1}, {way.magnitude:0.0} m from it: {(there ? "sent on to the next" : "shown the way")}. "
+                             + $"(The game finds the ground {ground}; {agents}; its last way: {(npc.AIPath is { } p ? p.status.ToString() : "none")}.)");
+        }
+        if (there || !Util.Alive(agent) || !agent.isActiveAndEnabled || !agent.isOnNavMesh || w.Tries >= 2)
+        {
+            npc.nextWaypoint = true;
+            w.Tries = 0;
+            return;
+        }
+        // Asked of the NPC itself, Unity looks for a way for its own size. The game asks again only when someone stands still.
+        w.Tries++;
+        npc.standingTimer = 0f;
+        agent.SetDestination(nodes[npc.NodeNumber].position);
     }
 
     /// <summary>
@@ -257,10 +378,9 @@ internal static class Things
         public GameObject Source;
     }
 
-    public static void PutItems(Level level, List<Thing> things)
+    /// <summary>Every item the arena has loaded, in the order of their names.</summary>
+    private static List<Item> Items()
     {
-        var wanted = things.Where(t => t.Is("item")).ToList();
-        if (wanted.Count == 0) return;
         var all = new List<Item>();
         foreach (var obj in Resources.FindObjectsOfTypeAll(Il2CppType.Of<ItemInfo>()))
         {
@@ -271,7 +391,29 @@ internal static class Things
             if (go.scene.IsValid() || ii.transform.parent != null) continue;
             all.Add(new Item { Prefab = go.name.Trim(), Name = (ii.ItemName ?? "").Trim(), Source = go });
         }
-        all = all.OrderBy(i => i.Prefab, StringComparer.Ordinal).ToList();
+        return all.OrderBy(i => i.Prefab, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The item of this name: the name of its object in the game, and the one she sees. Null: there is none.</summary>
+    public static (string Prefab, string Name)? ItemNamed(string name) =>
+        Pick(Items(), name, i => i.Prefab, i => i.Name) is { } item ? (item.Prefab, item.Name.Length > 0 ? item.Name : item.Prefab) : null;
+
+    private static readonly Dictionary<string, GameObject> Kinds = new(StringComparer.OrdinalIgnoreCase);
+    private static List<Item> _items;
+
+    /// <summary>What the game copies to make an item of this name. Null: there is none.</summary>
+    public static GameObject ItemOf(string name)
+    {
+        // Containers ask for many names at once, and looking through everything the game has loaded takes its time.
+        if (!Kinds.TryGetValue(name, out var go)) Kinds[name] = go = Pick(_items ??= Items(), name, i => i.Prefab, i => i.Name)?.Source;
+        return go;
+    }
+
+    public static void PutItems(Level level, List<Thing> things)
+    {
+        var wanted = things.Where(t => t.Is("item")).ToList();
+        if (wanted.Count == 0) return;
+        var all = Items();
 
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         int put = 0;

@@ -19,10 +19,13 @@ internal static class Maps
 {
     private static readonly string[] Kinds = { ".map", ".vmf", ".glb", ".gltf", ".fbx", ".blocks" };
     private static readonly string[] Images = { ".png", ".jpg", ".jpeg" };
+    private static readonly string[] Shapes = { ".glb", ".gltf", ".fbx" };
+    private static readonly string[] Tunes = { ".ogg", ".oga", ".mp3", ".wav" };
+    private static readonly string[] OtherTunes = { ".flac", ".m4a", ".mp4", ".aac", ".wma", ".opus" };
 
     public static string Folder => Path.Combine(BepInEx.Paths.PluginPath, "MapImporter", "Maps");
 
-    /// <summary>Every map, by name. TrenchBroom's own backups ("autosave") and the texture folders aren't looked into.</summary>
+    /// <summary>Every map, by name. TrenchBroom's own backups ("autosave") and the folders of textures, models and songs aren't looked into.</summary>
     public static List<MapEntry> Find()
     {
         var list = new List<MapEntry>();
@@ -51,7 +54,7 @@ internal static class Maps
         foreach (var d in Directory.GetDirectories(folder))
         {
             string n = Path.GetFileName(d).ToLowerInvariant();
-            if (n is not ("autosave" or "textures")) Look(d, list);
+            if (n is not ("autosave" or "textures" or "models" or "music" or "sounds")) Look(d, list);
         }
     }
 
@@ -74,26 +77,43 @@ internal static class Maps
     /// The images a map can use, by the name the editor writes ("set/wall"): those in a textures folder next to the
     /// map come before those in Maps\textures. A name that isn't there is also looked for without its folder.
     /// </summary>
-    public static Func<string, string> Textures(MapEntry map)
+    public static Func<string, string> Textures(MapEntry map) => Files(map, Images, "textures");
+
+    /// <summary>The models a map can use, by name, with or without its ending: a folder "models" next to the map comes first.</summary>
+    public static Func<string, string> Models(MapEntry map) => Files(map, Shapes, "models");
+
+    /// <summary>
+    /// The songs and sounds a map can use, by name, with or without its ending. As with textures, those in a folder
+    /// "music" or "sounds" next to the map come first.
+    /// </summary>
+    public static Func<string, string> Songs(MapEntry map) => Files(map, Tunes, "music", "sounds");
+
+    /// <summary>A song of that name in a kind of file that can't be played, or null.</summary>
+    public static string Unplayable(MapEntry map, string name) => Files(map, OtherTunes, "music", "sounds")(name);
+
+    private static Func<string, string> Files(MapEntry map, string[] endings, params string[] folders)
     {
         var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var byFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var root in new[] { Path.Combine(Path.GetDirectoryName(map.Path), "textures"), Path.Combine(Folder, "textures") })
+        foreach (var root in new[] { Path.GetDirectoryName(map.Path), Folder }.SelectMany(f => folders.Select(n => Path.Combine(f, n))))
         {
             if (!Directory.Exists(root)) continue;
             foreach (var f in Directory.GetFiles(root, "*.*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
-                if (!Images.Contains(Path.GetExtension(f).ToLowerInvariant())) continue;
+                if (!endings.Contains(Path.GetExtension(f).ToLowerInvariant())) continue;
                 string rel = Path.ChangeExtension(Path.GetRelativePath(root, f), null).Replace('\\', '/');
                 byName.TryAdd(rel, f);
+                byName.TryAdd(rel + Path.GetExtension(f), f);
                 byFile.TryAdd(Path.GetFileNameWithoutExtension(f), f);
             }
         }
         return name =>
         {
             name = name.Replace('\\', '/').Trim('/');
-            if (name.StartsWith("textures/", StringComparison.OrdinalIgnoreCase)) name = name.Substring(9);
-            if (Images.Contains(Path.GetExtension(name).ToLowerInvariant())) name = Path.ChangeExtension(name, null);
+            foreach (var f0 in folders)
+                if (name.StartsWith(f0 + "/", StringComparison.OrdinalIgnoreCase)) { name = name.Substring(f0.Length + 1); break; }
+            if (byName.TryGetValue(name, out var exact)) return exact; // with its ending, if there are two of a name
+            if (endings.Contains(Path.GetExtension(name).ToLowerInvariant())) name = Path.ChangeExtension(name, null);
             return byName.TryGetValue(name, out var f) || byFile.TryGetValue(name.Substring(name.LastIndexOf('/') + 1), out f) ? f : null;
         };
     }

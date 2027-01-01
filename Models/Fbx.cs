@@ -387,13 +387,13 @@ namespace PeriImporter
                     }
 
                     // стекло по имени материала: steklo1..steklo10 / glass
-                    float ga = Importer.GlassAlpha(matName, 0.5f);
+                    float ga = Importer.GlassAlpha(matName, 0f);
                     if (ga > 0f)
                     {
                         md.AlphaModes[sub] = ModelData.AlphaBlend;
                         md.Glass[sub] = true;
                         var col = md.Colors[sub];
-                        col.a = ga;
+                        if (col.a >= 0.99f) col.a = ga;
                         md.Colors[sub] = col;
                     }
                     subs[k] = sub;

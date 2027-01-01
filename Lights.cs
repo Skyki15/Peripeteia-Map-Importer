@@ -21,12 +21,58 @@ internal static class Lights
     private const int MostShadows = 16;
     private const float SkyWhite = 1.8f; // white in the sky's picture, candela per square metre: measured against the picture
 
+    /// <summary>A lamp that can be switched, or that rides on a lift.</summary>
+    private sealed class Lamp
+    {
+        public Thing Thing;
+        public Light Light;
+        public string Name; // in a save
+    }
+
+    private static readonly List<Lamp> Lamps = new();
+
+    public static void Clear() => Lamps.Clear();
+
+    /// <summary>A button, trigger, talk or the like has called this name: lamps that are on go out, the others go on. Says how many there are.</summary>
+    public static int SetOff(string name)
+    {
+        int n = 0;
+        foreach (var l in Lamps)
+        {
+            if (!Parts.Named(l.Thing, name) || !Util.Alive(l.Light)) continue;
+            n++;
+            l.Light.enabled = !l.Light.enabled;
+        }
+        return n;
+    }
+
+    public static void Keep(Kept save)
+    {
+        foreach (var l in Lamps)
+            if (Util.Alive(l.Light) && l.Thing.Text("targetname").Length > 0) save.Lamps[l.Name] = l.Light.enabled;
+    }
+
+    /// <summary>Hangs the lamps with a lift's name in "lift" into that lift.</summary>
+    public static int Ride(Func<string, Transform> lift)
+    {
+        int n = 0;
+        foreach (var l in Lamps)
+        {
+            if (lift(l.Thing.Text("lift")) is not { } to) continue;
+            l.Light.transform.SetParent(to, false);
+            l.Light.transform.localPosition = l.Thing.At;
+            n++;
+        }
+        return n;
+    }
+
     public static void Build(Level level, Transform root)
     {
         RenderSettings.fog = false;
 
         var lamps = level.Things.Where(t => t.Is("light")).OrderByDescending(t => t.Num("light", 300f)).ToList();
-        int shadows = 0;
+        var names = Kept.Names(lamps, t => (t.Class, t.At.x, t.At.y, t.At.z));
+        int shadows = 0, off = 0;
         foreach (var t in lamps)
         {
             // "light" is how far it reaches, in map units, as in Quake. At that distance one lux is left.
@@ -37,6 +83,11 @@ internal static class Lights
             l.transform.position = t.At;
             hd.SetRange(reach * 1.5f);
             hd.SetIntensity(reach * reach, LightUnit.Candela);
+            if (t.Text("targetname").Length + t.Text("lift").Length == 0) continue;
+            Lamps.Add(new Lamp { Thing = t, Light = l, Name = names[t] });
+            bool on = Saves.Kept is { } save && save.Lamps.TryGetValue(names[t], out bool was) ? was : t.On("start", true);
+            l.enabled = on;
+            if (!on) off++;
         }
 
         var sun = level.Things.FirstOrDefault(t => t.Is("light_sun"));
@@ -64,7 +115,7 @@ internal static class Lights
             Fill(root, new Vector3(1f, -0.3f, 0.5f), lux * 0.7f);
             Fill(root, new Vector3(-1f, -0.3f, -0.5f), lux * 0.6f);
         }
-        Plugin.L.LogInfo($"Light: {lamps.Count} lamps ({shadows} with shadows), {(sun is null ? "no sun" : "a sun")}, {fill:0.#} from everywhere.");
+        Plugin.L.LogInfo($"Light: {lamps.Count} lamps ({shadows} with shadows, {off} switched off), {(sun is null ? "no sun" : "a sun")}, {fill:0.#} from everywhere.");
     }
 
     private static (Light, HDAdditionalLightData) Make(string name, LightType type, Transform root, Color tint, bool shadows)

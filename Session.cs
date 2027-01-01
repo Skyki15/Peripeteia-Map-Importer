@@ -40,11 +40,21 @@ internal static class Session
             BigMap.Stop();
             Nav.Clear();
             Parts.Clear();
-            Things.Placed.Clear();
+            Lights.Clear();
+            Things.Clear();
+            Squads.Clear();
             Surfaces.Clear();
             Marks.Clear();
             Talks.Clear();
             Sounds.Clear();
+            Music.Clear();
+            Journal.Clear();
+            Notes.Clear();
+            Papers.Clear();
+            Boxes.Clear();
+            Hacks.Clear();
+            Panes.Clear();
+            KeyLook.Clear();
             Made.Clear();
         });
         var next = Next;
@@ -147,6 +157,17 @@ internal static class Session
         var screen = UnityEngine.Object.FindObjectOfType<LoadingScreen>();
         if (Util.Alive(screen)) screen.loadLevel(Host, true); // as the game does with a save of its own
         else SceneManager.LoadScene(Host);
+    }
+
+    /// <summary>She has left the map: to the main menu, the way the game goes there from its own ending.</summary>
+    public static void Leave()
+    {
+        if (Playing is null || Under) return;
+        Plugin.L.LogInfo($"The map '{Playing.Name}' is over, back to the main menu.");
+        _leaving = true; // nothing is saved or loaded in the map any more
+        var screen = UnityEngine.Object.FindObjectOfType<LoadingScreen>();
+        if (Util.Alive(screen)) screen.loadLevel("main menu", false);
+        else SceneManager.LoadScene("main menu");
     }
 
     /// <summary>Plays the same map again from the start (the file is read again too).</summary>
