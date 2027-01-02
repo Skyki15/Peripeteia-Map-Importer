@@ -699,8 +699,8 @@
 ]
 
 @PointClass size(-16 -16 0, 16 16 32) color(230 200 150) model({
-    "path": {{ file == "" -> "", file[0..6] == "models/" -> file, "models/" + file }},
-    "scale": {{ size == "" -> 32, file[-4..-1] == ".fbx" -> size * 0.0032, size * 0.32 }}
+    "path": {{ file == "" -> "", "models/" == ({{ file < "" -> "", file }})[0..6] -> file, "models/" + file }},
+    "scale": {{ ".fbx" == ({{ file < "" -> "", file }})[-4..-1] -> {{ size == "" -> 0.32, size * 0.0032 }}, size == "" -> 32, size * 0.32 }}
 }) = model : "A model of your own. Its front is what Blender's front view shows"
 [
     file(string) : "File name of the model with its ending, GLB, GLTF or FBX, in Maps/models"

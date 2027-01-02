@@ -1,4 +1,4 @@
-Map Importer 0.20.0 (Peripeteia)
+Map Importer 0.20.1 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -652,3 +652,5 @@ CHANGELOG
 - doors can have a sound of their own
 - maps without rain
 - many PNG textures showed no bullet holes: those saved with transparency
+0.20.1 - TrenchBroom could not read the list of NPCs, items and doors:
+  copy the TrenchBroom folder again
