@@ -236,7 +236,7 @@ internal static class Lights
     }
 
     /// <summary>
-    /// The map's own sky, or null: a panorama picture, named by "sky" of the map itself, or lying next to the map with the
+    /// The map's own sky, or null: a picture (see SkyPicture), named by "sky" of the map itself, or lying next to the map with the
     /// map's name and ".sky" ("My Room.sky.jpg"), which works for every kind of map.
     /// </summary>
     private static unsafe Cubemap OwnSky(Level level)
@@ -253,25 +253,29 @@ internal static class Lights
         {
             if (!ImageConversion.LoadImage(t, File.ReadAllBytes(file), false) || t.width < 16 || t.height < 8)
             {
-                Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' can't be read. It has to be a PNG or JPG.");
+                Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' can't be read. It has to be a PNG or JPG, and at most {SystemInfo.maxTextureSize} pixels wide and high.");
                 return null;
             }
-            int w = t.width, h = t.height, n = SkyPicture.Side(w);
-            if (Math.Abs(w - 2 * h) > w / 50) Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' is {w} x {h}: a panorama is twice as wide as high, this one will look stretched.");
+            int w = t.width, h = t.height;
             var from = t.GetPixels32();
+            // The content of the game's arrays starts behind a head of four pointers.
+            var pixels = (byte*)from.Pointer + 4 * IntPtr.Size;
+            var how = SkyPicture.Of(pixels, w, h);
+            int n = SkyPicture.Side(w, how);
+            if (how == SkyPicture.Panorama && Math.Abs(w - 2 * h) > w / 50)
+                Plugin.L.LogWarning($"The sky '{Path.GetFileName(file)}' is {w} x {h}: a panorama is twice as wide as high, and the six sides of a cube are six squares. This one will look stretched.");
             var to = new Il2CppStructArray<Color>((long)n * n);
             // The short way to make a cube (with a TextureFormat) takes the picture's colours for amounts of light: far too pale.
             var cube = Made.Add(new Cubemap(n, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.MipChain) { name = "Map sky", hideFlags = HideFlags.DontSave });
             float turn = level.World.Num("sky_turn", 0f);
             for (int side = 0; side < 6; side++)
             {
-                // The content of the game's arrays starts behind a head of four pointers.
-                SkyPicture.Fill(side, n, (byte*)from.Pointer + 4 * IntPtr.Size, w, h, turn, (float*)((byte*)to.Pointer + 4 * IntPtr.Size));
+                SkyPicture.Fill(side, n, pixels, w, h, how, turn, (float*)((byte*)to.Pointer + 4 * IntPtr.Size));
                 cube.SetPixels(to, (CubemapFace)side);
             }
             cube.filterMode = FilterMode.Trilinear;
             cube.Apply(true, true);
-            Plugin.L.LogInfo($"Sky: {Path.GetFileName(file)}, {w} x {h}, turned {turn:0.#}, as {cube.graphicsFormat}, in {watch.ElapsedMilliseconds} ms.");
+            Plugin.L.LogInfo($"Sky: {Path.GetFileName(file)}, {w} x {h}, {how.Name}, turned {turn:0.#}, as {cube.graphicsFormat}, in {watch.ElapsedMilliseconds} ms.");
             return cube;
         }
         finally { Object.Destroy(t); }

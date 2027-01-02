@@ -1,4 +1,4 @@
-Map Importer 0.21.0 (Peripeteia)
+Map Importer 0.21.1 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -582,9 +582,16 @@ starts with NOCOL can be walked through. For windows see GLASS.
 YOUR OWN SKY
 ------------
 Without one, a map has the red sky of the game's arena. For your own,
-put a panorama picture next to the map, as PNG or JPG. That's one
-picture of the whole sky all around, twice as wide as high (4096 x 2048
-is a good size). Its middle is north, its upper edge straight up.
+put a picture of it next to the map, as PNG or JPG. Two kinds work, the
+mod sees by the shape which one it is:
+
+- A panorama: one picture of the whole sky all around, twice as wide as
+  high (4096 x 2048 is a good size). Its middle is north, its upper edge
+  straight up.
+- A cubemap: six squares in one picture, below one another or side by side
+  (east, west, up, down, north, south), or laid out as a cross.
+
+What to write where:
 
 - Maps from TrenchBroom and Hammer++: write the picture's name into
   "sky" of the map itself (worldspawn). "sky_turn" turns it to the
@@ -686,3 +693,4 @@ CHANGELOG
 0.21.0 - actions: an answer, button or trigger lets an NPC die or puts it
   somewhere else
 - music that ends with the conversation
+0.21.1 - skies made of six squares (cubemaps) work, too
