@@ -782,6 +782,7 @@
     [
         "die" : "The NPC dies"
         "teleport" : "The NPC is somewhere else"
+        "hostile" : "The NPC attacks her, and its squad does, too"
     ]
     npc(target_destination) : "The NPC's targetname (empty: the one she is talking to)"
     to(target_destination) : "Teleport: name of the info_teleport_destination it is put at"

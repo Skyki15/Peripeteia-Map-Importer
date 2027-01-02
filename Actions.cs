@@ -6,12 +6,12 @@ using UnityEngine;
 namespace MapImporter;
 
 /// <summary>
-/// The entity "action": when its name is set off, something happens to an NPC. It dies, or it's somewhere else from then
-/// on. Without an NPC of its own it's about the one she talks to.
+/// The entity "action": when its name is set off, something happens to an NPC. It dies, it's somewhere else from then
+/// on, or it attacks her. Without an NPC of its own it's about the one she talks to.
 /// </summary>
 internal static class Actions
 {
-    private const string Die = "die", Teleport = "teleport";
+    private const string Die = "die", Teleport = "teleport", Attack = "hostile";
 
     private static Level _level;
     private static readonly List<(Thing Action, Thing Npc)> Due = new();
@@ -37,10 +37,10 @@ internal static class Actions
             string npc = a.Text("npc"), name = a.Text("targetname");
             if (name.Length == 0) Problem("has no name (targetname), so nothing can set it off");
             if (npc.Length > 0 && Npcs(npc).Count == 0) Problem($"is about the NPC '{npc}', but none has that targetname");
-            if (What(a) is not (Die or Teleport)) Problem($"should do '{a.Text("do")}', but there is only {Die} and {Teleport}");
+            if (What(a) is not (Die or Teleport or Attack)) Problem($"should do '{a.Text("do")}', but there is only {Die}, {Teleport} and {Attack}");
             if (What(a) == Teleport && Place(a) is null) Problem($"leads to '{a.Text("to")}', but no info_teleport_destination is called that");
         }
-        if (all.Count > 0) Plugin.L.LogInfo($"Actions: {all.Count(a => What(a) == Die)} that kill an NPC, {all.Count(a => What(a) == Teleport)} that put one somewhere else.");
+        if (all.Count > 0) Plugin.L.LogInfo($"Actions: {all.Count(a => What(a) == Die)} that kill an NPC, {all.Count(a => What(a) == Teleport)} that put one somewhere else, {all.Count(a => What(a) == Attack)} that turn one against her.");
     }
 
     private static List<Thing> Npcs(string name) => _level.Things.Where(t => t.Is("npc") && Parts.Named(t, name)).ToList();
@@ -93,6 +93,15 @@ internal static class Actions
             // What the game does itself where somebody takes their own life: nobody gets the blame for it.
             go.GetComponentInChildren<HealthScript>(true).ForceDeath();
             Tell("dies");
+        }
+        else if (What(action) == Attack)
+        {
+            var ec = go.GetComponentInChildren<EnemyController>(true);
+            if (!Util.Alive(ec)) { Tell("can't fight"); return; }
+            if (ec.squadHatesPlayer && !ec.friendly) { Tell("is against her already"); return; }
+            ec.becomeHostileToPlayer(); // and the whole squad
+            if (ec.friendly) ec.becomeHostile(); // no more talks
+            Tell("is against her now");
         }
         else if (What(action) == Teleport && Place(action) is { } to)
             Tell(Things.Move(_level, npc, go, to) ? $"is at '{to.Text("targetname")}' now" : $"can't be put at '{to.Text("targetname")}'");

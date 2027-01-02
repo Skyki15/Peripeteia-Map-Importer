@@ -19,7 +19,7 @@ internal static class Ending
     private static GameObject _screen;
     private static Image _black;
     private static Text _title, _text, _go;
-    private static Keybind _key;
+    private static Keybind _key; // null: she has none for it, then any key does
 
     /// <summary>The ending is on the screen. Nothing can be saved, loaded or done any more.</summary>
     public static bool On { get; private set; }
@@ -78,7 +78,11 @@ internal static class Ending
             time.Pause();
         }
         if (Util.Alive(all.playerShootScript)) all.playerShootScript.enabled = false;
-        _key = KeybindManager.getKeybind("Interact");
+        // The one the game itself uses. By its name it isn't always found: translations that change the texts in the game's own
+        // files rename the keys as well, and who asks for "Interact" then gets a key that doesn't exist.
+        var use = Util.Alive(all.objectHighlight) ? all.objectHighlight.interactBind : null;
+        _key = Code(use) != KeyCode.None ? use : KeybindManager.getKeybind("Interact");
+        if (Code(_key) == KeyCode.None) _key = null;
     }
 
     private static void Show()
@@ -92,7 +96,16 @@ internal static class Ending
         if (_age >= Fade + 2f && Pressed()) Leave();
     }
 
-    private static bool Pressed() => _key is not null ? _key.justNowDown() : Input.GetKeyDown(KeyCode.E);
+    private static bool Pressed() => _key is not null ? _key.justNowDown() : Input.anyKeyDown;
+
+    /// <summary>The key itself. The game has two places for each in its options, and the first may be empty.</summary>
+    private static KeyCode Code(Keybind key)
+    {
+        var codes = key?.codes;
+        for (int i = 0; codes is not null && i < codes.Length; i++)
+            if (codes[i] != KeyCode.None) return codes[i];
+        return KeyCode.None;
+    }
 
     private static Color Tint(float grey, float seen) => new(grey, grey * 0.97f, grey * 0.92f, seen);
 
@@ -160,13 +173,8 @@ internal static class Ending
     private static string KeyName()
     {
         string name = null;
-        // The game has two places for every key in its options, and the first may be empty: it would be called "None".
-        Util.Try("The use key's name", () =>
-        {
-            var codes = _key?.codes;
-            for (int i = 0; codes is not null && i < codes.Length && name is null; i++)
-                if (codes[i] != KeyCode.None) name = KeybindManager.KeyCodeName(codes[i]);
-        });
+        if (_key is null) return "any key";
+        Util.Try("The use key's name", () => name = KeybindManager.KeyCodeName(Code(_key)));
         return string.IsNullOrWhiteSpace(name) ? "the use key" : name.Trim();
     }
 

@@ -1,4 +1,4 @@
-Map Importer 0.23.0 (Peripeteia)
+Map Importer 0.24.0 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -351,6 +351,7 @@ An "action" makes something happen to an NPC. Place it anywhere:
                 "target" sets it off
     do          die: the NPC dies
                 teleport: it is somewhere else from then on
+                hostile: it attacks her, and its squad does, too
     npc         the "targetname" of the NPC. Empty: the one she is
                 talking to
     to          for teleport: the name of an info_teleport_destination
@@ -365,8 +366,12 @@ For example, an NPC that dies after the last answer of a talk:
   to use it for an action.
 - Who is put somewhere else stays there. With a patrol it walks on from
   there.
-- Its "death" is set off as well. Others who see the body come to look, as
-  in the game.
+- Who is hostile now doesn't talk any more. Civilians and others who don't
+  fight run away from her instead.
+- NPCs who talk keep the peace with everybody. Once hostile, they also fight
+  the factions they hate in the game: Bandits shoot civilians, for example.
+- Who dies sets off its "death" as well. Others who see the body come to
+  look, as in the game.
 
 
 HER JOURNAL
@@ -700,3 +705,5 @@ CHANGELOG
 - an ending said "Press None" when the use key's first place in the
   options is empty
 0.23.0 - doors: with "sound_stop" the sound ends when the door stops
+0.23.1 - with some translations of the game an ending could not be left
+0.24.0 - actions: "hostile" makes an NPC and its squad attack her
