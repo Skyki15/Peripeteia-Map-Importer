@@ -128,6 +128,7 @@ internal static class Things
             if (!t.Is("npc")) continue;
             var ec = go.GetComponentInChildren<EnemyController>(true);
             if (!Util.Alive(ec)) continue;
+            Util.Try("An NPC's weapon", () => Weapons.Back(t, ec));
             if (!Dead(go)) Util.Try("An NPC's squad", () => Squads.Join(t, go, ec));
             Util.Try("An NPC's walk", () =>
             {
@@ -226,6 +227,7 @@ internal static class Things
                 if (Util.Alive(ec) && Walk(level, t, ec, root)) walkers++;
                 Util.Try("An NPC's squad", () => Squads.Join(t, go, ec));
                 Util.Try("An NPC's talk", () => Talks.Give(t, ec));
+                Util.Try("An NPC's weapon", () => Weapons.Give(level.Entry.Name, t, ec));
                 Util.Try("What an NPC carries", () => Boxes.Pockets(t, ec));
                 Util.Try("What an NPC sells", () => Boxes.Come(t, go));
                 if (!go.activeSelf) go.SetActive(true);

@@ -1,4 +1,4 @@
-Map Importer 0.24.0 (Peripeteia)
+Map Importer 0.25.0 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -140,6 +140,8 @@ BUILDING
                        "talk" makes it talk, see TALKING TO NPCS. NPCs of
                        different factions may fight each other, as in the
                        game: a Basic Rifleman shoots civilians.
+                       "weapon" gives it another gun, pick one in the
+                       list. Blades and the RPG-7 don't work.
                        "squad" makes them stick together, see SQUADS
     patrol             points an NPC walks to: the npc's "target" is the
                        "targetname" of the first point, that point's
@@ -707,3 +709,4 @@ CHANGELOG
 0.23.0 - doors: with "sound_stop" the sound ends when the door stops
 0.23.1 - with some translations of the game an ending could not be left
 0.24.0 - actions: "hostile" makes an NPC and its squad attack her
+0.25.0 - NPCs: "weapon" gives them another gun than their own

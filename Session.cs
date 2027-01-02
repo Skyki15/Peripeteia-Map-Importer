@@ -43,6 +43,7 @@ internal static class Session
             Lights.Clear();
             Things.Clear();
             Squads.Clear();
+            Weapons.Clear();
             Surfaces.Clear();
             Marks.Clear();
             Talks.Clear();
