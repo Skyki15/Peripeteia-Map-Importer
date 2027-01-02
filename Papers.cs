@@ -67,7 +67,7 @@ internal static class Papers
                     p.clip = book.clip;
                 }
                 var use = Parts.Usable(go, t.Text("title", isBook ? "Book" : "Note"));
-                use.customInteractionName = "read";
+                use.customInteractionName = t.Text("prompt", "read");
                 p.frobb = go.GetComponent<frob>();
                 Notes.Add(t, p, use);
                 Things.Placed.Add((t, go));

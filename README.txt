@@ -1,4 +1,4 @@
-Map Importer 0.21.1 (Peripeteia)
+Map Importer 0.22.0 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -417,6 +417,7 @@ Any key puts it away. After that it's on the Notes page of her journal.
 
     title       its name, also on the Notes page
     text        what it says; \n starts a new line
+    prompt      what is shown when she looks at it. Empty: read
     look        paper: a sheet lying on what is below it
                 wall:  a sheet on the wall behind it
                 book:  a book lying on what is below it
@@ -694,3 +695,6 @@ CHANGELOG
   somewhere else
 - music that ends with the conversation
 0.21.1 - skies made of six squares (cubemaps) work, too
+0.22.0 - notes: "prompt" is shown instead of "read"
+- an ending said "Press None" when the use key's first place in the
+  options is empty

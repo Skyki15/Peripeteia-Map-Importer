@@ -146,7 +146,7 @@
         "Psychologist's Key" : "Psychologist's Key"
         "School Key" : "School Keycard"
     ]
-    text(string) : "Press X to ..." : "press the button"
+    text(string) : "Shown when she looks at it" : "press the button"
     password(string) : "What she types to hack it, A to Z and 0 to 9. Several words: one after another"
     tries(string) : "Hacking: how many tries she has (empty: 2)"
     time(string) : "Hacking: seconds she has (empty: 2 for every letter)"
@@ -677,6 +677,7 @@
         "book" : "A book, lying on what is below it"
     ]
     angle(string) : "Direction its upper edge points to. On a wall: away from the wall" : "0"
+    prompt(string) : "Shown when she looks at it" : "read"
     target(target_destination) : "Sets off when she has read it for the first time: journal, doors, NPCs, talks that need it"
     targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
 ]

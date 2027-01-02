@@ -160,7 +160,13 @@ internal static class Ending
     private static string KeyName()
     {
         string name = null;
-        Util.Try("The use key's name", () => name = _key is null ? null : KeybindManager.KeyCodeName(_key.getCode(0)));
+        // The game has two places for every key in its options, and the first may be empty: it would be called "None".
+        Util.Try("The use key's name", () =>
+        {
+            var codes = _key?.codes;
+            for (int i = 0; codes is not null && i < codes.Length && name is null; i++)
+                if (codes[i] != KeyCode.None) name = KeybindManager.KeyCodeName(codes[i]);
+        });
         return string.IsNullOrWhiteSpace(name) ? "the use key" : name.Trim();
     }
 
