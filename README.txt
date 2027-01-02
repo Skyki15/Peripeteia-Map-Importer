@@ -1,4 +1,4 @@
-Map Importer 0.22.0 (Peripeteia)
+Map Importer 0.23.0 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -202,7 +202,8 @@ TrenchBroom anew. These are all of them:
   opens by its key, a button or a trigger.
 - A door creaks when it opens and shuts. For another sound, put a file
   into Maps\sounds (OGG, MP3 or WAV, up to 20 seconds) and write its name
-  into the door's "sound".
+  into the door's "sound". It plays to its end, even if the door is faster.
+  With "sound_stop" 1 it ends as soon as the door stops moving.
 - Buttons and triggers have a "target": the "targetname" of what they
   set off. Doors of that name open. NPCs, items, notes and furniture of
   that name are not there before they are called. Music and sounds of that
@@ -698,3 +699,4 @@ CHANGELOG
 0.22.0 - notes: "prompt" is shown instead of "read"
 - an ending said "Press None" when the use key's first place in the
   options is empty
+0.23.0 - doors: with "sound_stop" the sound ends when the door stops

@@ -66,6 +66,11 @@
     ]
     wait(string) : "Closes by itself after so many seconds (empty: stays open)"
     sound(string) : "Its sound: file name, OGG, MP3 or WAV, in Maps/sounds, or a game sound (empty: a creaking door)"
+    sound_stop(choices) : "Its sound ends as soon as the door stops moving" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
     hinge(choices) : "The end it hangs at" : "0" =
     [
         "0" : "One"
@@ -108,6 +113,11 @@
     ]
     wait(string) : "Closes by itself after so many seconds (empty: stays open)"
     sound(string) : "Its sound: file name, OGG, MP3 or WAV, in Maps/sounds, or a game sound (empty: a creaking door)"
+    sound_stop(choices) : "Its sound ends as soon as the door stops moving" : "0" =
+    [
+        "0" : "No"
+        "1" : "Yes"
+    ]
     direction(choices) : "Slides" : "0" =
     [
         "0" : "To one side"

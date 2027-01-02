@@ -21,6 +21,8 @@ internal sealed class Part
 
     // In the game.
     public doorScript Door;
+    /// <summary>The sound of a door that ends with its movement, otherwise null.</summary>
+    public AudioSource Ends;
     public NavMeshObstacle Block;
     public Transform Hangs;
     public Vector3 Closed;
@@ -280,6 +282,7 @@ internal static class Parts
         sound.maxDistance = 60f;
         string own = p.Thing.Text("sound");
         sound.clip = (own.Length > 0 ? Music.Clip(_level, own) : null) ?? Sounds.Find("Creepy Door, Fast Metal Creak_02", "Creepy Door, Metal,Door,Medium,Impact_02", "DOORMID");
+        if (p.Thing.On("sound_stop", false)) p.Ends = sound;
 
         var block = Block(go, s);
         // NPCs only walk around a door they can't open. The game sees to that later on, now and then.
@@ -386,12 +389,27 @@ internal static class Parts
             d.autoclose = true;
         }
         p.WasOpen = open;
+        if (p.Ends is not null) Quiet(p, d);
         if (!p.Shape.Slides) return;
         // The game's script only turns doors: for one that slides, it says how far it is, and this moves it.
         float far = Mathf.Clamp01(d.openpercent);
         if (far == p.Shown) return;
         p.Shown = far;
         p.Hangs.localPosition = p.Closed + new Vector3(p.Shape.Way[0], p.Shape.Way[1], p.Shape.Way[2]) * far;
+    }
+
+    /// <summary>The game starts a door's sound and lets it play to its end. This one is over when the door stands still.</summary>
+    private static void Quiet(Part p, doorScript d)
+    {
+        var s = p.Ends;
+        if (!Util.Alive(s)) { p.Ends = null; return; }
+        bool moves = !d.stealthyOpen && (d.open ? d.openpercent < 1f : d.openpercent > 0f);
+        if (moves || !s.isPlaying) { s.volume = 1f; return; }
+        // Within a tenth of a second: cut off at once, it would crack.
+        s.volume -= Time.unscaledDeltaTime * 10f;
+        if (s.volume > 0f) return;
+        s.Stop();
+        s.volume = 1f;
     }
 
     private static void Enter(Part p, float now, bool first)
