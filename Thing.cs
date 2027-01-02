@@ -19,7 +19,7 @@ internal sealed class Thing
 
     public Quaternion Turn => Quaternion.Euler(Pitch, Yaw, Roll);
 
-    /// <summary>With a name it only comes when a button, trigger or talk calls it.</summary>
+    /// <summary>With a name it only comes when a button, trigger or talk calls it (see <see cref="Things.AtOnce"/>).</summary>
     public bool Comes => Is("npc") || Is("item") || Is("furniture") || Is("note");
 
     public bool Is(string c) => string.Equals(Class, c, StringComparison.OrdinalIgnoreCase);

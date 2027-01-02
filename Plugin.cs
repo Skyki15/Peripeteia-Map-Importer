@@ -15,7 +15,7 @@ public class Plugin : BasePlugin
 {
     public const string Guid = "community.peripeteia.mapimporter";
     public const string Name = "Map Importer";
-    public const string Version = "0.20.1";
+    public const string Version = "0.21.0";
 
     internal static ManualLogSource L;
 

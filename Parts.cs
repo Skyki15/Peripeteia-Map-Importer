@@ -474,7 +474,8 @@ internal static class Parts
         var come = _level.Things.Where(t => t.Comes && Named(t, target) && Came.Add(t)).ToList();
         if (come.Count > 0) _arrive?.Invoke(come);
         int sounds = Music.SetOff(target, button); // after the NPCs: a song may last as long as they live
-        Plugin.L.LogInfo($"'{target}' set off: {doors} doors, {lifts} lifts, {lamps} lamps, {come.Count} NPCs, items and furniture, {sounds} songs and sounds.");
+        int actions = Actions.SetOff(target);
+        Plugin.L.LogInfo($"'{target}' set off: {doors} doors, {lifts} lifts, {lamps} lamps, {come.Count} NPCs, items and furniture, {sounds} songs and sounds{(actions > 0 ? $", {actions} actions" : "")}.");
         Journal.SetOff(target);
         if (doors + lifts == 0 && !Journal.Waits(target) && !_level.Things.Exists(t => Named(t, target))) Plugin.L.LogWarning($"{_level.Entry.Name}: nothing is called '{target}'.");
     }

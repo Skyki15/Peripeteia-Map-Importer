@@ -1,4 +1,4 @@
-Map Importer 0.20.1 (Peripeteia)
+Map Importer 0.21.0 (Peripeteia)
 ================================
 
 Play your own maps: made in TrenchBroom (.map) or Hammer++ (.vmf), or
@@ -206,7 +206,7 @@ TrenchBroom anew. These are all of them:
 - Buttons and triggers have a "target": the "targetname" of what they
   set off. Doors of that name open. NPCs, items, notes and furniture of
   that name are not there before they are called. Music and sounds of that
-  name play.
+  name play. Actions happen, see ACTIONS.
 - "message" shows a text on the screen.
 - Climb by walking against the ladder, away from it goes down. Jump lets
   go, crouch slides down.
@@ -340,6 +340,32 @@ what it's called while it talks. Such an NPC attacks nobody, whatever
   is said. Give one of them neither, for when nothing else fits. This works
   in the middle of a conversation as well.
 - Maps from Blender can't have this yet.
+
+
+ACTIONS
+-------
+An "action" makes something happen to an NPC. Place it anywhere:
+
+    targetname  its name: an answer, a button or a trigger with that
+                "target" sets it off
+    do          die: the NPC dies
+                teleport: it is somewhere else from then on
+    npc         the "targetname" of the NPC. Empty: the one she is
+                talking to
+    to          for teleport: the name of an info_teleport_destination
+
+For example, an NPC that dies after the last answer of a talk:
+      talk    answer1 Goodbye., target1 poison
+      action  targetname poison, do die
+
+- While she is still talking to the NPC, it happens when they are done.
+- An NPC with a "targetname" only comes when something calls that name. If
+  nothing does, it is there from the start: so give one a name of its own
+  to use it for an action.
+- Who is put somewhere else stays there. With a patrol it walks on from
+  there.
+- Its "death" is set off as well. Others who see the body come to look, as
+  in the game.
 
 
 HER JOURNAL
@@ -503,6 +529,9 @@ are much bigger. In the map, write the name of the file.
   She walks into the trigger, the boss comes and the music starts. When
   all NPCs of the name in "until" are dead, it ends and the music of the
   area is back.
+- Music for a talk: write the name of the "music" into the "target" of the
+  first talk, and set its "conversation" to 1. It ends when they are done
+  talking, whichever way.
 - A "music" without a "song" ends the music that was set off before.
 - A radio, a machine, a siren: place a "sound" where it comes from.
   "radius" is how far it's heard, 32 are a metre. "loop" 0 plays it only
@@ -654,3 +683,6 @@ CHANGELOG
 - many PNG textures showed no bullet holes: those saved with transparency
 0.20.1 - TrenchBroom could not read the list of NPCs, items and doors:
   copy the TrenchBroom folder again
+0.21.0 - actions: an answer, button or trigger lets an NPC die or puts it
+  somewhere else
+- music that ends with the conversation

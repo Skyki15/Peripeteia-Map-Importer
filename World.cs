@@ -140,6 +140,7 @@ internal static class World
         var runner = root.AddComponent<Runner>();
         Util.Try("The journal", () => Journal.Build(level));
         Util.Try("The talks", () => Talks.Read(level));
+        Util.Try("The actions", () => Actions.Read(level));
         Util.Try("The containers", () => Boxes.Build(level, root.transform));
         Util.Try("The notes", () => Notes.Build(level));
         Util.Try("The look of keys", KeyLook.Show);
@@ -153,7 +154,7 @@ internal static class World
     }
 
     /// <summary>What may be placed in a map as a point, walls aside.</summary>
-    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun", "info_teleport_destination", "talk", "music", "sound", "model", "furniture", "journal", "ending", "note" };
+    private static readonly string[] Known = { "info_player_start", "player", "npc", "patrol", "path_corner", "item", "light", "light_sun", "info_teleport_destination", "talk", "music", "sound", "model", "furniture", "journal", "ending", "note", "action" };
 
     /// <summary>Reads a .map or .vmf file: its walls as meshes, and what is placed in it.</summary>
     private static Level Read(MapEntry entry)

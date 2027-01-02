@@ -33,6 +33,7 @@ internal static class Journal
     private static readonly Dictionary<(string, string), List<ItemInfo>> Had = new();
     private static Dictionary<Thing, string> _names = new();
     private static readonly HashSet<string> Settable = new(StringComparer.OrdinalIgnoreCase), Asked = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Calls = new(StringComparer.OrdinalIgnoreCase); // those that are more than a talk she hears
     private static readonly List<(JournalEntry What, QuestLogEntry Shown)> Written = new();
     private static string _map;
     private static float _age, _look;
@@ -50,6 +51,7 @@ internal static class Journal
         Kinds.Clear();
         Had.Clear();
         Settable.Clear();
+        Calls.Clear();
         Asked.Clear();
         Written.Clear();
         _map = null;
@@ -69,7 +71,6 @@ internal static class Journal
             if (t.Is("item")) Settable.Add(t.Text("used"));
             if (Hacks.Wanted(t)) Settable.Add(t.Text("alarm"));
             if (!t.Is("talk")) continue;
-            Settable.Add(t.Text("targetname")); // when she hears it
             Asked.UnionWith(JournalPlan.Names(t.Text("needs")).Concat(JournalPlan.Names(t.Text("unless"))));
             for (int n = 1; n <= TalkPlan.MostAnswers; n++)
             {
@@ -77,6 +78,8 @@ internal static class Journal
                 Asked.Add(t.Text("needs" + n));
             }
         }
+        Calls.UnionWith(Settable);
+        Settable.UnionWith(level.Things.Where(t => t.Is("talk")).Select(t => t.Text("targetname"))); // when she hears it
         Settable.Remove("");
         List<Bunch> By(Func<Thing, string> name, bool used) =>
             level.Things.Where(t => name(t).Length > 0).GroupBy(name, StringComparer.OrdinalIgnoreCase).Select(g => new Bunch { Name = g.Key, All = g.ToList(), Used = used }).ToList();
@@ -100,6 +103,9 @@ internal static class Journal
 
     /// <summary>Can this name be set off at all, by anything in the map?</summary>
     public static bool CanHappen(string name) => Settable.Contains(name);
+
+    /// <summary>Does a button, trigger, talk or the like call this name, so that what waits for it can come?</summary>
+    public static bool IsCalled(string name) => Calls.Contains(name);
 
     /// <summary>Was this name set off already?</summary>
     public static bool Happened(string name) => _plan.Has(name);

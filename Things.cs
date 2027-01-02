@@ -185,8 +185,12 @@ internal static class Things
         return sizes;
     }
 
-    /// <summary>NPCs, items and furniture with a name come when a button or trigger calls that name, all others are there from the start.</summary>
-    public static List<Thing> AtOnce(Level level) => level.Things.Where(t => t.Text("targetname").Length == 0).ToList();
+    /// <summary>
+    /// NPCs, items and furniture with a name come when a button or trigger calls that name, all others are there from the
+    /// start. So are NPCs whose name nothing calls: they have it for an action or a song.
+    /// </summary>
+    public static List<Thing> AtOnce(Level level) =>
+        level.Things.Where(t => t.Text("targetname") is var name && (name.Length == 0 || t.Is("npc") && !Journal.IsCalled(name))).ToList();
 
     /// <summary>Does the map have it attack her? One that talks doesn't, whatever else is set: the editors write "hostile" by themselves.</summary>
     public static bool Hostile(Thing npc) => npc.On("hostile", true) && !Talks.Wants(npc);
@@ -235,6 +239,35 @@ internal static class Things
         if (unknown.Count > 0)
             Plugin.L.LogWarning($"{level.Entry.Name}: no NPC called {string.Join(", ", unknown)}. There are: {string.Join(", ", kinds.Select(k => k.Prefab))}.");
         return hostile;
+    }
+
+    /// <summary>
+    /// Puts an NPC somewhere else for good. Without a patrol the place it stands on is its home, where it goes back to and
+    /// which way it looks there, so that moves along; with one it walks on from there. False: there's no floor.
+    /// </summary>
+    public static bool Move(Level level, Thing t, GameObject go, Thing to)
+    {
+        var ec = go.GetComponentInChildren<EnemyController>(true);
+        if (!Util.Alive(ec)) return false;
+        if (!NavMesh.SamplePosition(to.At + Vector3.down * 0.9f, out var spot, 2.5f, NavMesh.AllAreas))
+        {
+            Plugin.L.LogWarning($"{level.Entry.Name}: '{to.Text("targetname")}' at {to.Where} has no floor an NPC can stand on.");
+            return false;
+        }
+        var agent = ec.agent;
+        var turn = Quaternion.Euler(0f, to.Yaw, 0f);
+        var middle = spot.position + Vector3.up * (Util.Alive(agent) ? agent.baseOffset : 0.92f);
+        if (!Util.Alive(agent) || !agent.isActiveAndEnabled || !agent.Warp(middle)) ec.transform.position = middle;
+        ec.transform.rotation = turn;
+        ec.goToPosition = spot.position;
+        ec.standingLookPosition = middle + turn * Vector3.forward * 5f;
+        if (Route(level, t).Count < 2 && ec.PatrolNodes is { Length: 1 } home && Util.Alive(home[0]))
+        {
+            home[0].position = spot.position;
+            home[0].rotation = turn;
+        }
+        Physics.SyncTransforms();
+        return true;
     }
 
     /// <summary>Gives an NPC the points it walks to. False: it has none in the map.</summary>

@@ -26,6 +26,8 @@ internal static class Music
         public AudioClip Own;
         public float Volume, Fade;
         public bool Loop;
+        /// <summary>It ends when she has done talking.</summary>
+        public bool Talk;
 
         /// <summary>None: quiet, or it can't be played.</summary>
         public bool Quiet => Path is null && Own is null;
@@ -124,7 +126,8 @@ internal static class Music
             var s = new Song
             {
                 Thing = t, Area = area, Name = name.Length > 0 ? name : "quiet", Path = path, Own = own, Until = t.Text("until"),
-                Volume = Mathf.Clamp01(t.Num(volume, 100f) / 100f), Fade = Math.Max(0f, t.Num("fade", 2f)), Loop = area is not null || t.Is("worldspawn") || t.On("loop", true)
+                Volume = Mathf.Clamp01(t.Num(volume, 100f) / 100f), Fade = Math.Max(0f, t.Num("fade", 2f)), Loop = area is not null || t.Is("worldspawn") || t.On("loop", true),
+                Talk = t.Is("music") && t.On("conversation", false)
             };
             Songs.Add(s);
             return s;
@@ -229,6 +232,16 @@ internal static class Music
             }
         }
         return n;
+    }
+
+    /// <summary>A conversation is over, whichever way it ended.</summary>
+    public static void TalkOver()
+    {
+        foreach (var s in _plan.Called.Where(s => s.Talk).ToList())
+        {
+            Plugin.L.LogInfo($"Music: '{s.Name}' is over, and so is the conversation.");
+            _plan.End(s);
+        }
     }
 
     /// <summary>All NPCs of this name have come and are dead.</summary>

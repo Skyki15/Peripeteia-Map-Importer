@@ -46,6 +46,7 @@ internal static class Session
             Surfaces.Clear();
             Marks.Clear();
             Talks.Clear();
+            Actions.Clear();
             Sounds.Clear();
             Music.Clear();
             Journal.Clear();

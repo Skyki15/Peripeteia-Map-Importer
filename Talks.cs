@@ -22,6 +22,10 @@ internal static class Talks
     private static Thing _with; // the one she talks to
     private static bool _talking;
 
+    /// <summary>The NPC she talks to, or has talked to last (null: none yet), and whether they are at it right now.</summary>
+    public static Thing With => _with;
+    public static bool On { get; private set; }
+
     // What she can answer to each line right now, and all she could ever answer to it. The game knows them by their
     // number in the list it's given, so the list only has those that are shown.
     private static readonly List<List<TalkAnswer>> Shown = new();
@@ -52,6 +56,7 @@ internal static class Talks
         Talkers.Clear();
         Who.Clear();
         _with = null;
+        On = false;
         Peaceful.Clear();
         Told.Clear();
         Shown.Clear();
@@ -72,7 +77,7 @@ internal static class Talks
         // What waits for a talk's own name hears of it when she hears the talk, not when an answer leads there.
         bool Talk(string name) => level.Things.Exists(t => t.Is("talk") && Same(t.Text("targetname"), name));
         bool Other(string name) => level.Parts.Exists(p => (p.IsDoor || p.IsLift) && Same(p.Thing.Text("targetname"), name))
-                                   || level.Things.Exists(t => (t.Comes || Music.Is(t) || t.Is("light")) && Same(t.Text("targetname"), name))
+                                   || level.Things.Exists(t => (t.Comes || Music.Is(t) || Actions.Is(t) || t.Is("light")) && Same(t.Text("targetname"), name))
                                    || !Talk(name) && (Journal.Waits(name) || level.Things.Exists(t => JournalPlan.Is(t.Class.ToLowerInvariant()) && Same(t.Text("targetname"), name)));
         _lines = TalkPlan.Read(level.Things.Where(t => t.Is("talk")), (t, key) => t.Text(key), Other, p => Plugin.L.LogWarning($"{_map}: {p}."), Journal.CanHappen);
         foreach (var l in _lines)
@@ -326,6 +331,7 @@ internal static class Talks
         if (Ours)
         {
             _with = Who.GetValueOrDefault(who.Pointer);
+            On = true;
             Util.Try("The ways out of a talk", () => WaysOut(GameObjects.Instance.convoPanel));
             Said(_next ?? first);
         }
@@ -354,6 +360,7 @@ internal static class Talks
     {
         _number = -1;
         Plugin.L.LogInfo($"Talk: she answers \"{a.Text}\"{(a.Next is null ? ", the end" : "")}.");
+        if (a.Next is null) Over(); // before what the answer sets off: a song of its own goes on
         Parts.SetOff(a.SetsOff);
         if (a.Shop) Boxes.Buy(_with, panel);
         if (a.Next is null) return;
@@ -362,6 +369,19 @@ internal static class Talks
         if (!Choose(null)) return;
         panel.cacheExitPaths();
         WaysOut(panel);
+    }
+
+    /// <summary>A talk can end without an answer, too: when the NPC is attacked, or she dies.</summary>
+    public static void Tick()
+    {
+        if (On && !Ours) Over();
+    }
+
+    private static void Over()
+    {
+        if (!On) return;
+        On = false;
+        Music.TalkOver();
     }
 
     private static void Said(TalkLine line)

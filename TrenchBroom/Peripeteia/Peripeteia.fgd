@@ -28,7 +28,7 @@
 @PointClass size(-16 -16 -32, 16 16 32) color(120 220 160) = info_teleport_destination : "Where a teleport leads to"
 [
     targetname(target_source) : "Name"
-    angle(string) : "Direction she looks in" : "0"
+    angle(string) : "Direction she, or the NPC, looks in" : "0"
 ]
 
 @SolidClass = func_door_rotating : "A door that swings open. The use key opens it, NPCs do too"
@@ -286,7 +286,7 @@
     squad(string) : "Squad: any number or name. Hurt one of them and all NPCs of the same squad attack her (empty: none)"
     angle(string) : "Direction it looks in" : "0"
     target(target_destination) : "First patrol point (empty: stands still)"
-    targetname(target_source) : "Name. With one it only comes when a button, trigger or talk calls it"
+    targetname(target_source) : "Name. If a button, trigger or talk calls it, it only comes then"
     talk(target_destination) : "Name of the talk it begins with. It is peaceful then, and left alone"
     title(string) : "What it's called while it talks (empty: its own name)"
     items(string) : "What else is found on its body. Several items: Medkit; 3x Beer (names as in the list of the item entity)"
@@ -750,6 +750,11 @@
     targetname(target_source) : "Name"
     song(string) : "File name of the song, OGG, MP3 or WAV, in Maps/music. Empty: ends the music set off before"
     until(target_destination) : "Ends when all NPCs of this name are dead (empty: goes on)"
+    conversation(choices) : "Ends when the conversation is over" : 0 =
+    [
+        0 : "No"
+        1 : "Yes"
+    ]
     volume(integer) : "Volume in percent" : 100
     loop(choices) : "Over and over" : 1 =
     [
@@ -757,6 +762,18 @@
         0 : "No, once"
     ]
     fade(string) : "Seconds to fade in (empty: 2)"
+]
+
+@PointClass size(-8 -8 -8, 8 8 8) color(255 60 140) = action : "Something that happens to an NPC when an answer, button or trigger calls it. Place it anywhere"
+[
+    targetname(target_source) : "Name. An answer, button or trigger with this target sets it off"
+    do(choices) : "What happens" : "die" =
+    [
+        "die" : "The NPC dies"
+        "teleport" : "The NPC is somewhere else"
+    ]
+    npc(target_destination) : "The NPC's targetname (empty: the one she is talking to)"
+    to(target_destination) : "Teleport: name of the info_teleport_destination it is put at"
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) color(120 255 255) = sound : "A sound that comes from here: a radio, a machine"

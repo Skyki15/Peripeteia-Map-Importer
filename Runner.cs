@@ -99,7 +99,9 @@ public class Runner : MonoBehaviour
         if (Saves.Resume is null) FromStart(); else FromSave();
 
         if (_runs && Parts.Any) Parts.Tick(_player);
+        if (_runs) Talks.Tick();
         if (_runs) Music.Tick(_player);
+        if (_runs) Actions.Tick();
         if (_runs) Things.Tick();
         if (_runs) Squads.Tick();
         if (_runs) Notes.Tick();
